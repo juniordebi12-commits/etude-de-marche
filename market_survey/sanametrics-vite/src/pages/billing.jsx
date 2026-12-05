@@ -216,38 +216,38 @@ export default function Billing() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="container py-10 md:py-16">
+    <main className="min-h-screen bg-[var(--bg-page)] text-[var(--text-default)]">
+      <div className="container py-6 md:py-10">
         <Link
           to="/pricing"
-          className="inline-flex items-center rounded-full border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-blue-400 hover:text-white"
+          className="inline-flex items-center rounded-full border border-[var(--input-border)] px-4 py-2 text-sm font-medium text-[var(--text-default)] transition hover:border-blue-400 hover:text-[var(--text-default)]"
         >
           ← Retour aux tarifs
         </Link>
 
         <header className="mt-8 max-w-3xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700 dark:text-blue-300">
             Espace crédits IA
           </p>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-white md:text-4xl">
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--text-default)] md:text-4xl">
             Gérez les crédits de votre équipe.
           </h1>
-          <p className="mt-4 text-base leading-7 text-slate-300">
+          <p className="mt-4 text-base leading-7 text-[var(--muted)]">
             Les crédits servent à générer des questionnaires avec l’IA,
             analyser vos enquêtes et télécharger des exports professionnels.
           </p>
         </header>
 
-        <section className="mt-10 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl md:p-8">
-            <div className="flex flex-col gap-5 border-b border-slate-800 pb-6 sm:flex-row sm:items-center sm:justify-between">
+        <section className="mt-7 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
+          <div className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6 shadow-sm md:p-8">
+            <div className="flex flex-col gap-5 rounded-2xl bg-[#111827] p-5 sm:p-6 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-medium text-slate-400">
+                <p className="text-sm font-medium text-slate-300!">
                   Solde disponible
                 </p>
-                <div className="mt-2 text-4xl font-extrabold text-white">
+                <div className="mt-2 text-4xl font-extrabold text-white!">
                   {loadingBalance ? "…" : formatNumber(balance)}
-                  <span className="ml-2 text-lg font-semibold text-cyan-300">
+                  <span className="ml-2 text-lg font-semibold text-[#C6F36B]!">
                     crédits
                   </span>
                 </div>
@@ -258,14 +258,14 @@ export default function Billing() {
                   type="button"
                   onClick={refreshBillingData}
                   disabled={loadingBalance || loadingHistory}
-                  className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-cyan-400 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-xl border border-slate-600 px-4 py-2.5 text-sm font-semibold text-white! transition hover:border-blue-400 hover:text-white! disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Actualiser
                 </button>
 
                 <Link
                   to="/features/ai"
-                  className="inline-flex justify-center rounded-xl border border-blue-500/60 px-4 py-2.5 text-sm font-semibold text-blue-300 transition hover:bg-blue-500/10"
+                  className="inline-flex justify-center rounded-xl border border-blue-500/60 px-4 py-2.5 text-sm font-semibold text-[#C6F36B]! transition hover:bg-blue-500/10"
                 >
                   Utiliser l’IA →
                 </Link>
@@ -273,10 +273,10 @@ export default function Billing() {
             </div>
 
             <div className="mt-6">
-              <h2 className="text-xl font-bold text-white">
+              <h2 className="text-xl font-bold text-[var(--text-default)]">
                 Choisissez un pack
               </h2>
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-[var(--muted)]">
                 Plus le pack est important, plus le coût par crédit baisse.
               </p>
 
@@ -288,6 +288,8 @@ export default function Billing() {
                     <button
                       key={pack.id}
                       type="button"
+                      disabled={creatingRequest}
+                      aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedPackId(pack.id);
                         setError("");
@@ -295,31 +297,31 @@ export default function Billing() {
                       }}
                       className={`relative w-full rounded-2xl border p-4 text-left transition ${
                         isSelected
-                          ? "border-blue-500 bg-blue-500/10 shadow-lg shadow-blue-950/30"
-                          : "border-slate-800 bg-slate-950/40 hover:border-slate-600"
+                          ? "border-blue-500 bg-blue-500/10 ring-1 ring-blue-500"
+                          : "border-[var(--input-border)] bg-[var(--bg)] hover:border-blue-400"
                       }`}
                     >
                       {pack.recommended && (
-                        <span className="absolute -top-2 right-4 rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                        <span className="absolute -top-2 right-4 rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white!">
                           Recommandé
                         </span>
                       )}
 
                       <div className="flex items-center justify-between gap-4">
                         <div>
-                          <div className="font-semibold text-white">
+                          <div className="font-semibold text-[var(--text-default)]">
                             {pack.name}
                           </div>
-                          <p className="mt-1 text-sm text-slate-400">
+                          <p className="mt-1 text-sm text-[var(--muted)]">
                             {pack.description}
                           </p>
                         </div>
 
                         <div className="shrink-0 text-right">
-                          <div className="text-lg font-bold text-cyan-300">
+                          <div className="text-lg font-bold text-blue-700 dark:text-blue-300">
                             {formatNumber(pack.credits)} crédits
                           </div>
-                          <div className="mt-1 text-sm font-medium text-white">
+                          <div className="mt-1 text-sm font-medium text-[var(--text-default)]">
                             {formatNumber(pack.priceFcfa)} FCFA
                           </div>
                         </div>
@@ -331,23 +333,23 @@ export default function Billing() {
             </div>
 
             {error && (
-              <div className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+              <div className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
                 {error}
               </div>
             )}
 
             {message && (
-              <div className="mt-6 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm leading-6 text-emerald-100">
+              <div className="mt-6 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm leading-6 text-emerald-800 dark:text-emerald-100">
                 {message}
               </div>
             )}
 
-            <div className="mt-7 flex flex-col gap-3 border-t border-slate-800 pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-7 flex flex-col gap-3 border-t border-[var(--input-border)] pt-6 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="font-semibold text-white">
+                <p className="font-semibold text-[var(--text-default)]">
                   {selectedPack.name} — {formatNumber(selectedPack.priceFcfa)} FCFA
                 </p>
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-[var(--muted)]">
                   {formatNumber(selectedPack.credits)} crédits seront ajoutés après paiement.
                 </p>
               </div>
@@ -357,16 +359,16 @@ export default function Billing() {
                   type="button"
                   onClick={handlePurchaseRequest}
                   disabled={creatingRequest}
-                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white! transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {creatingRequest
                     ? "Création de la demande…"
-                    : "Demander ce pack"}
+                    : "Créer une demande d’achat"}
                 </button>
               ) : (
                 <Link
                   to="/login"
-                  className="rounded-xl bg-blue-600 px-5 py-3 text-center text-sm font-bold text-white transition hover:bg-blue-500"
+                  className="rounded-xl bg-blue-600 px-5 py-3 text-center text-sm font-bold text-white! text-on-brand transition hover:bg-blue-500"
                 >
                   Se connecter pour acheter
                 </Link>
@@ -375,14 +377,14 @@ export default function Billing() {
           </div>
 
           <aside className="space-y-5">
-            <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6">
-              <h2 className="text-lg font-bold text-white">
+            <div className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6">
+              <h2 className="text-lg font-bold text-[var(--text-default)]">
                 À quoi servent les crédits ?
               </h2>
 
-              <div className="mt-5 space-y-4 text-sm leading-6 text-slate-300">
+              <div className="mt-5 space-y-4 text-sm leading-6 text-[var(--muted)]">
                 <div>
-                  <p className="font-semibold text-cyan-300">
+                  <p className="font-semibold text-blue-700 dark:text-blue-300">
                     Génération de questionnaire
                   </p>
                   <p className="mt-1">
@@ -392,7 +394,7 @@ export default function Billing() {
                 </div>
 
                 <div>
-                  <p className="font-semibold text-cyan-300">
+                  <p className="font-semibold text-blue-700 dark:text-blue-300">
                     Analyse d’enquête
                   </p>
                   <p className="mt-1">
@@ -402,7 +404,7 @@ export default function Billing() {
                 </div>
 
                 <div>
-                  <p className="font-semibold text-cyan-300">
+                  <p className="font-semibold text-blue-700 dark:text-blue-300">
                     Exports professionnels
                   </p>
                   <p className="mt-1">
@@ -413,21 +415,21 @@ export default function Billing() {
               </div>
             </div>
 
-            <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6">
-              <h2 className="text-lg font-bold text-white">Important</h2>
-              <p className="mt-3 text-sm leading-6 text-slate-400">
+            <div className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6">
+              <h2 className="text-lg font-bold text-[var(--text-default)]">Important</h2>
+              <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
                 Les outils classiques restent accessibles : création,
                 collecte, dashboard et consultation. Les crédits servent aux
                 fonctionnalités IA et aux exports professionnels PDF ou Excel.
               </p>
             </div>
 
-            <div className="rounded-3xl border border-blue-500/30 bg-blue-500/10 p-6">
-              <p className="text-sm font-semibold text-white">
+            <div className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-6">
+              <p className="text-sm font-semibold text-[var(--text-default)]">
                 Paiement en ligne
               </p>
-              <p className="mt-2 text-sm leading-6 text-slate-300">
-                Le paiement sécurisé sera connecté ici. Aucune demande ne
+              <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
+                Le paiement en ligne n’est pas encore disponible. Aucune demande ne
                 crédite automatiquement votre compte avant sa confirmation.
               </p>
             </div>
@@ -435,26 +437,26 @@ export default function Billing() {
         </section>
 
         <section className="mt-8 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl">
+          <div className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300">
                   Activité IA
                 </p>
-                <h2 className="mt-2 text-xl font-bold text-white">
+                <h2 className="mt-2 text-xl font-bold text-[var(--text-default)]">
                   Générations et analyses
                 </h2>
               </div>
             </div>
 
             {loadingHistory && (
-              <p className="mt-6 text-sm text-slate-400">
+              <p className="mt-6 text-sm text-[var(--muted)]">
                 Chargement de l’historique…
               </p>
             )}
 
             {!loadingHistory && aiHistory.length === 0 && (
-              <div className="mt-6 rounded-2xl border border-dashed border-slate-700 p-5 text-sm leading-6 text-slate-400">
+              <div className="mt-6 rounded-2xl border border-dashed border-[var(--input-border)] p-5 text-sm leading-6 text-[var(--muted)]">
                 Aucune opération IA pour le moment. Génère un questionnaire ou
                 analyse une enquête pour voir l’activité ici.
               </div>
@@ -465,21 +467,21 @@ export default function Billing() {
                 {aiHistory.map((item) => (
                   <article
                     key={item.id}
-                    className="flex items-start justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-950/50 p-4"
+                    className="flex items-start justify-between gap-4 rounded-2xl border border-[var(--input-border)] bg-[var(--bg)] p-4"
                   >
                     <div>
-                      <p className="font-semibold text-white">{item.label}</p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="font-semibold text-[var(--text-default)]">{item.label}</p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
                         {formatDate(item.created_at)}
                       </p>
                     </div>
 
                     <div className="text-right">
-                      <p className="font-bold text-rose-300">
+                      <p className="font-bold text-rose-700 dark:text-rose-300">
                         {item.credits} crédit
                         {Math.abs(item.credits) > 1 ? "s" : ""}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-[var(--muted)]">
                         {item.status === "completed"
                           ? "Terminé"
                           : item.status || "En cours"}
@@ -491,22 +493,22 @@ export default function Billing() {
             )}
           </div>
 
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">
+          <div className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
               Mouvements du solde
             </p>
-            <h2 className="mt-2 text-xl font-bold text-white">
+            <h2 className="mt-2 text-xl font-bold text-[var(--text-default)]">
               Historique des crédits
             </h2>
 
             {loadingHistory && (
-              <p className="mt-6 text-sm text-slate-400">
+              <p className="mt-6 text-sm text-[var(--muted)]">
                 Chargement de l’historique…
               </p>
             )}
 
             {!loadingHistory && transactions.length === 0 && (
-              <div className="mt-6 rounded-2xl border border-dashed border-slate-700 p-5 text-sm leading-6 text-slate-400">
+              <div className="mt-6 rounded-2xl border border-dashed border-[var(--input-border)] p-5 text-sm leading-6 text-[var(--muted)]">
                 Aucun mouvement de crédits pour le moment.
               </div>
             )}
@@ -519,23 +521,23 @@ export default function Billing() {
                   return (
                     <article
                       key={transaction.id}
-                      className="flex items-start justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-950/50 p-4"
+                      className="flex items-start justify-between gap-4 rounded-2xl border border-[var(--input-border)] bg-[var(--bg)] p-4"
                     >
                       <div>
-                        <p className="font-semibold text-white">
+                        <p className="font-semibold text-[var(--text-default)]">
                           {transaction.note ||
                             (isDeposit
                               ? "Ajout de crédits"
                               : "Utilisation de crédits")}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-xs text-[var(--muted)]">
                           {formatDate(transaction.created_at)}
                         </p>
                       </div>
 
                       <p
                         className={`font-bold ${
-                          isDeposit ? "text-emerald-300" : "text-rose-300"
+                          isDeposit ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"
                         }`}
                       >
                         {isDeposit ? "+" : ""}

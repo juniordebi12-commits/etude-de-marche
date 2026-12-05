@@ -1,19 +1,52 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../api/useAuth";
-import { useLocation, useNavigate } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  Link,
+} from "react-router-dom";
+
+
+const field =
+  "mt-2 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm text-[var(--text-default)]";
+
+
+// ==============================
+// Affichage des erreurs
+// ==============================
+
+function FieldError({ messages, id }) {
+  if (!messages?.length) return null;
+
+  return (
+    <div
+      id={id}
+      role="alert"
+      className="mt-2 space-y-1 text-xs text-red-600 dark:text-red-400"
+    >
+      {messages.map((message, index) => (
+        <p key={index}>{message}</p>
+      ))}
+    </div>
+  );
+}
+
 
 export default function AuthSplit() {
+
   const { login, register, loading } = useAuth();
+
   const location = useLocation();
   const navigate = useNavigate();
 
-  // mode: "login" ou "register"
-  const initialMode = location.pathname.includes("register")
-    ? "register"
-    : "login";
-  const [mode, setMode] = useState(initialMode);
+  const isRegister =
+    location.pathname.includes("register");
 
-  const [loginForm, setLoginForm] = useState({ username: "", password: "" });
+  const [loginForm, setLoginForm] = useState({
+    username: "",
+    password: "",
+  });
+
   const [registerForm, setRegisterForm] = useState({
     username: "",
     email: "",
@@ -21,301 +54,653 @@ export default function AuthSplit() {
   });
 
   const [error, setError] = useState(null);
-  const [busyLogin, setBusyLogin] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-  // sync mode avec URL
+  const form = isRegister
+    ? registerForm
+    : loginForm;
+
+  const setForm = isRegister
+    ? setRegisterForm
+    : setLoginForm;
+
+  const disabled = busy || loading;
+
+
+  // ==============================
+  // Changement de page
+  // ==============================
+
   useEffect(() => {
-    const m = location.pathname.includes("register") ? "register" : "login";
-    setMode(m);
-  }, [location.pathname]);
-
-  const switchToLogin = () => setMode("login");
-  const switchToRegister = () => setMode("register");
-
-  async function handleLoginSubmit(e) {
-    e.preventDefault();
     setError(null);
-    setBusyLogin(true);
+    setFieldErrors({});
+    setShowPassword(false);
+  }, [isRegister]);
 
-    const res = await login(loginForm.username, loginForm.password);
-    setBusyLogin(false);
 
-    if (res.ok) {
-      navigate("/dashboard", { replace: true });
-    } else {
-      setError(
-        "Identifiants invalides. Vérifie ton nom d'utilisateur et ton mot de passe."
-      );
-    }
-  }
-
-  async function handleRegisterSubmit(e) {
-    e.preventDefault();
+  function switchMode() {
     setError(null);
+    setNotice(null);
+    setFieldErrors({});
+    setShowPassword(false);
 
-    if (!registerForm.username.trim() || !registerForm.password.trim()) {
-      setError("Nom d'utilisateur et mot de passe requis.");
-      return;
-    }
-
-    const res = await register(
-      registerForm.username,
-      registerForm.password,
-      registerForm.email
+    navigate(
+      isRegister ? "/login" : "/register"
     );
+  }
 
-    if (!res.ok) {
-      setError(res.error?.message || "Inscription échouée.");
+
+  // ==============================
+  // Modification des champs
+  // ==============================
+
+  function updateField(name, value) {
+
+    setForm(previous => ({
+      ...previous,
+      [name]: value,
+    }));
+
+    setFieldErrors(previous => {
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
+
+    setError(null);
+    setNotice(null);
+  }
+
+
+  function fieldClass(name) {
+    return `${field} ${
+      fieldErrors[name]?.length
+        ? "!border-red-500"
+        : ""
+    }`;
+  }
+
+
+  // ==============================
+  // Erreurs renvoyées par Django
+  // ==============================
+
+  function displayApiErrors(
+    result,
+    fallbackMessage
+  ) {
+
+    if (result?.status === 429) {
+      setError(
+        "Trop de tentatives. Veuillez patienter avant de réessayer."
+      );
       return;
     }
 
-    await login(registerForm.username, registerForm.password);
-    navigate("/dashboard", { replace: true });
+    const payload = result?.errors;
+    const errors = {};
+
+    for (const name of [
+      "username",
+      "email",
+      "password",
+    ]) {
+
+      const value = payload?.[name];
+
+      if (Array.isArray(value)) {
+        errors[name] = value.map(String);
+      } else if (typeof value === "string") {
+        errors[name] = [value];
+      }
+    }
+
+    setFieldErrors(errors);
+
+    if (typeof payload?.detail === "string") {
+      setError(payload.detail);
+      return;
+    }
+
+    if (Array.isArray(payload?.non_field_errors)) {
+      setError(
+        payload.non_field_errors.join(" ")
+      );
+      return;
+    }
+
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setError(
+      typeof result?.error === "string"
+        ? result.error
+        : fallbackMessage
+    );
   }
+
+
+  // ==============================
+  // Validation locale
+  // ==============================
+
+  function validateForm() {
+
+    const errors = {};
+
+    if (!form.username.trim()) {
+      errors.username = [
+        isRegister
+          ? "Veuillez renseigner votre nom d’utilisateur."
+          : "Veuillez renseigner votre email ou nom d’utilisateur.",
+      ];
+    }
+
+    if (isRegister) {
+
+      if (!form.email.trim()) {
+        errors.email = [
+          "Veuillez renseigner votre adresse email.",
+        ];
+      } else if (
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+          form.email.trim()
+        )
+      ) {
+        errors.email = [
+          "Veuillez saisir une adresse email valide.",
+        ];
+      }
+    }
+
+    if (!form.password.trim()) {
+      errors.password = [
+        "Veuillez renseigner votre mot de passe.",
+      ];
+    } else if (
+      isRegister &&
+      form.password.length < 8
+    ) {
+      errors.password = [
+        "Le mot de passe doit contenir au moins 8 caractères.",
+      ];
+    }
+
+    setFieldErrors(errors);
+
+    return Object.keys(errors).length === 0;
+  }
+
+
+  // ==============================
+  // Soumission du formulaire
+  // ==============================
+
+  async function handleSubmit(e) {
+
+    e.preventDefault();
+
+    if (disabled) return;
+
+    setError(null);
+    setNotice(null);
+    setFieldErrors({});
+
+    if (!validateForm()) return;
+
+    setBusy(true);
+
+    try {
+
+      if (isRegister) {
+
+        const res = await register(
+          form.username,
+          form.password,
+          form.email
+        );
+
+        if (!res?.ok) {
+
+          displayApiErrors(
+            res,
+            "Impossible de créer le compte."
+          );
+
+          return;
+        }
+      }
+
+      const res = await login(
+        form.username,
+        form.password
+      );
+
+      if (res?.ok) {
+
+        navigate("/dashboard", {
+          replace: true,
+        });
+
+      } else if (isRegister) {
+
+        setLoginForm({
+          username: form.username,
+          password: "",
+        });
+
+        setRegisterForm({
+          username: "",
+          email: "",
+          password: "",
+        });
+
+        navigate("/login", {
+          replace: true,
+        });
+
+        setNotice(
+          "Votre compte a été créé. Vous pouvez maintenant vous connecter."
+        );
+
+      } else {
+
+        displayApiErrors(
+          res,
+          "Nom d’utilisateur, email ou mot de passe incorrect."
+        );
+      }
+
+    } catch {
+
+      setError(
+        "Une erreur est survenue. Veuillez réessayer."
+      );
+
+    } finally {
+
+      setBusy(false);
+    }
+  }
+
 
   return (
-    <>
-      {/* ================= MOBILE ================= */}
-      <div className="md:hidden min-h-screen flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-white rounded-xl shadow-sm p-6">
-          {mode === "login" ? (
-            <>
-              <h2 className="text-2xl font-bold mb-4">Connexion</h2>
+    <main className="min-h-screen bg-[var(--bg-page)] text-[var(--text-default)]">
 
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <input
-                  placeholder="Nom d'utilisateur"
-                  className="input"
-                  value={loginForm.username}
-                  onChange={(e) =>
-                    setLoginForm({ ...loginForm, username: e.target.value })
-                  }
-                />
+      <div className="container py-8 md:py-16">
 
-                <input
-                  type="password"
-                  placeholder="Mot de passe"
-                  className="input"
-                  value={loginForm.password}
-                  onChange={(e) =>
-                    setLoginForm({ ...loginForm, password: e.target.value })
-                  }
-                />
+        <div className="mx-auto max-w-5xl overflow-hidden rounded-3xl border border-[var(--input-border)] bg-[var(--card)] shadow-sm md:grid md:grid-cols-[0.95fr_1.05fr]">
 
-                {error && (
-                  <div className="text-xs text-red-600">{error}</div>
-                )}
+          {/* Présentation */}
 
-                <button className="btn-primary w-full">
-                  {busyLogin ? "Connexion..." : "Se connecter"}
-                </button>
-              </form>
+          <aside className="relative overflow-hidden bg-[#111827] p-7 md:flex md:min-h-[520px] md:flex-col md:justify-center md:p-12">
 
-              <button
-                onClick={() => setMode("register")}
-                className="mt-4 text-sm text-[var(--brand)] underline w-full text-center"
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-32 -right-24 h-80 w-80 rounded-full border-[40px] border-blue-500/15"
+            />
+
+            <div className="relative">
+
+              <Link
+                to="/"
+                className="text-xl font-extrabold tracking-tight"
+                style={{ color: "#fff" }}
               >
-                Pas de compte ? Créer un compte
-              </button>
-            </>
-          ) : (
-            <>
-              <h2 className="text-2xl font-bold mb-4">Créer un compte</h2>
+                Sana
+                <span className="text-[#C6F36B]">
+                  Metric
+                </span>
+              </Link>
 
-              <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <input
-                  placeholder="Nom d'utilisateur"
-                  className="input"
-                  value={registerForm.username}
-                  onChange={(e) =>
-                    setRegisterForm({
-                      ...registerForm,
-                      username: e.target.value,
-                    })
-                  }
-                />
+              <p className="mt-8 text-xs font-semibold uppercase tracking-widest text-[#C6F36B]">
+                De la collecte à la décision
+              </p>
 
-                <input
-                  type="email"
-                  placeholder="Email"
-                  className="input"
-                  value={registerForm.email}
-                  onChange={(e) =>
-                    setRegisterForm({
-                      ...registerForm,
-                      email: e.target.value,
-                    })
-                  }
-                />
+              <h1 className="mt-3 text-3xl font-extrabold leading-tight text-white md:text-4xl">
+                {isRegister
+                  ? "Donnez vie à vos idées."
+                  : "Vos données. Vos décisions."}
+              </h1>
 
-                <input
-                  type="password"
-                  placeholder="Mot de passe"
-                  className="input"
-                  value={registerForm.password}
-                  onChange={(e) =>
-                    setRegisterForm({
-                      ...registerForm,
-                      password: e.target.value,
-                    })
-                  }
-                />
+              <p className="mt-4 max-w-sm text-sm leading-7 text-slate-300">
+                Créez vos enquêtes, collectez sur le
+                terrain et exploitez vos résultats
+                depuis un seul espace.
+              </p>
 
-                {error && (
-                  <div className="text-xs text-red-600">{error}</div>
-                )}
+              <div className="mt-8 hidden space-y-3 text-sm text-slate-200 md:block">
 
-                <button className="btn-primary w-full">
-                  {loading ? "Création..." : "Créer mon compte"}
-                </button>
-              </form>
+                {[
+                  "Création d’enquêtes",
+                  "Collecte sur le terrain",
+                  "Analyse des résultats",
+                ].map(item => (
 
-              <button
-                onClick={() => setMode("login")}
-                className="mt-4 text-sm text-[var(--brand)] underline w-full text-center"
-              >
-                Déjà un compte ? Se connecter
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+                  <div
+                    key={item}
+                    className="flex gap-3"
+                  >
+                    <span className="text-[#C6F36B]">
+                      ✓
+                    </span>
 
-      {/* ================= DESKTOP (INCHANGÉ) ================= */}
-      <div className="hidden md:flex container py-10 items-center justify-center">
-        <div className="max-w-4xl w-full bg-white auth-card overflow-hidden">
-          <div
-            className="flex auth-slide"
-            style={{
-              width: "200%",
-              transform:
-                mode === "login"
-                  ? "translateX(0%)"
-                  : "translateX(-50%)",
-            }}
-          >
-            {/* ===== LOGIN ===== */}
-            <div className="w-1/2 grid md:grid-cols-2">
-              <div className="hidden md:flex flex-col items-center justify-center text-center auth-gradient text-white px-8">
-                <h3 className="text-3xl font-bold mb-3">Bonjour</h3>
-                <p className="text-sm text-white/85 font-medium mb-6 max-w-xs">
-                  Connecte-toi pour gérer tes enquêtes et suivre le terrain.
-                </p>
-                <button
-                  onClick={switchToRegister}
-                  className="px-8 py-2 rounded-full border border-white text-sm font-semibold hover:bg-white hover:text-slate-900 transition"
-                >
-                  CRÉER UN COMPTE
-                </button>
-              </div>
+                    {item}
+                  </div>
 
-              <div className="px-8 py-10 flex flex-col justify-center">
-                <h2 className="text-3xl font-bold mb-6">Connexion</h2>
+                ))}
 
-                <form onSubmit={handleLoginSubmit} className="space-y-4">
-                  <input
-                    placeholder="Nom d'utilisateur"
-                    className="input"
-                    value={loginForm.username}
-                    onChange={(e) =>
-                      setLoginForm({
-                        ...loginForm,
-                        username: e.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    type="password"
-                    placeholder="Mot de passe"
-                    className="input"
-                    value={loginForm.password}
-                    onChange={(e) =>
-                      setLoginForm({
-                        ...loginForm,
-                        password: e.target.value,
-                      })
-                    }
-                  />
-
-                  {error && mode === "login" && (
-                    <div className="text-xs text-red-600">{error}</div>
-                  )}
-
-                  <button className="btn-primary w-full">
-                    {busyLogin ? "Connexion..." : "Se connecter"}
-                  </button>
-                </form>
               </div>
             </div>
+          </aside>
 
-            {/* ===== REGISTER ===== */}
-            <div className="w-1/2 grid md:grid-cols-2">
-              <div className="hidden md:flex flex-col items-center justify-center text-center auth-gradient text-white px-8 order-2 md:order-1">
-                <h3 className="text-3xl font-bold mb-3">Welcome Back</h3>
+
+          {/* Authentification */}
+
+          <section className="flex flex-col justify-center p-6 sm:p-10 md:p-12">
+
+            <div
+              className="mb-7 grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-page)] p-1"
+              aria-label="Authentification"
+            >
+
+              {[false, true].map(mode => (
+
                 <button
-                  onClick={switchToLogin}
-                  className="px-8 py-2 rounded-full border border-white text-sm font-semibold hover:bg-white hover:text-slate-900 transition"
+                  key={String(mode)}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={mode === isRegister}
+                  onClick={() => {
+                    if (mode !== isRegister) {
+                      switchMode();
+                    }
+                  }}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-semibold ${
+                    mode === isRegister
+                      ? "bg-[#2563EB] text-white"
+                      : "text-[var(--muted)]"
+                  }`}
                 >
-                  SE CONNECTER
+                  {mode
+                    ? "Inscription"
+                    : "Connexion"}
                 </button>
+
+              ))}
+
+            </div>
+
+            <h2 className="text-2xl font-bold md:text-3xl">
+              {isRegister
+                ? "Créer un compte"
+                : "Heureux de vous retrouver"}
+            </h2>
+
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              {isRegister
+                ? "Commencez votre première enquête."
+                : "Connectez-vous à votre espace de travail."}
+            </p>
+
+
+            <form
+              onSubmit={handleSubmit}
+              noValidate
+              className="mt-7 space-y-5"
+            >
+
+              {/* Nom d'utilisateur */}
+
+              <div>
+
+                <label
+                  htmlFor="auth-username"
+                  className="block text-sm font-medium"
+                >
+                  {isRegister
+                    ? "Nom d’utilisateur"
+                    : "Email ou nom d’utilisateur"}
+                </label>
+
+                <input
+                  id="auth-username"
+                  className={fieldClass("username")}
+                  autoComplete="username"
+                  required
+                  disabled={disabled}
+                  value={form.username}
+                  aria-invalid={Boolean(
+                    fieldErrors.username?.length
+                  )}
+                  aria-describedby={
+                    fieldErrors.username?.length
+                      ? "username-error"
+                      : undefined
+                  }
+                  onChange={e =>
+                    updateField(
+                      "username",
+                      e.target.value
+                    )
+                  }
+                  placeholder={
+                    isRegister
+                      ? "Votre nom d’utilisateur"
+                      : "Votre email ou nom d’utilisateur"
+                  }
+                />
+
+                <FieldError
+                  id="username-error"
+                  messages={fieldErrors.username}
+                />
+
               </div>
 
-              <div className="px-8 py-10 flex flex-col justify-center order-1 md:order-2">
-                <h2 className="text-3xl font-bold mb-6">Créer un compte</h2>
 
-                <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                  <input
-                    placeholder="Nom d'utilisateur"
-                    className="input"
-                    value={registerForm.username}
-                    onChange={(e) =>
-                      setRegisterForm({
-                        ...registerForm,
-                        username: e.target.value,
-                      })
-                    }
-                  />
+              {/* Adresse email */}
+
+              {isRegister && (
+
+                <div>
+
+                  <label
+                    htmlFor="auth-email"
+                    className="block text-sm font-medium"
+                  >
+                    Adresse e-mail
+                  </label>
 
                   <input
+                    id="auth-email"
                     type="email"
-                    placeholder="Email"
-                    className="input"
-                    value={registerForm.email}
-                    onChange={(e) =>
-                      setRegisterForm({
-                        ...registerForm,
-                        email: e.target.value,
-                      })
+                    className={fieldClass("email")}
+                    autoComplete="email"
+                    required
+                    disabled={disabled}
+                    value={form.email}
+                    aria-invalid={Boolean(
+                      fieldErrors.email?.length
+                    )}
+                    aria-describedby={
+                      fieldErrors.email?.length
+                        ? "email-error"
+                        : undefined
                     }
+                    onChange={e =>
+                      updateField(
+                        "email",
+                        e.target.value
+                      )
+                    }
+                    placeholder="vous@exemple.com"
                   />
+
+                  <FieldError
+                    id="email-error"
+                    messages={fieldErrors.email}
+                  />
+
+                </div>
+
+              )}
+
+
+              {/* Mot de passe */}
+
+              <div>
+
+                <label
+                  htmlFor="auth-password"
+                  className="text-sm font-medium"
+                >
+                  Mot de passe
+                </label>
+
+                <div className="relative">
 
                   <input
-                    type="password"
-                    placeholder="Mot de passe"
-                    className="input"
-                    value={registerForm.password}
-                    onChange={(e) =>
-                      setRegisterForm({
-                        ...registerForm,
-                        password: e.target.value,
-                      })
+                    id="auth-password"
+                    type={
+                      showPassword
+                        ? "text"
+                        : "password"
                     }
+                    className={`${fieldClass("password")} pr-24`}
+                    autoComplete={
+                      isRegister
+                        ? "new-password"
+                        : "current-password"
+                    }
+                    required
+                    disabled={disabled}
+                    value={form.password}
+                    aria-invalid={Boolean(
+                      fieldErrors.password?.length
+                    )}
+                    aria-describedby={
+                      fieldErrors.password?.length
+                        ? "password-error"
+                        : undefined
+                    }
+                    onChange={e =>
+                      updateField(
+                        "password",
+                        e.target.value
+                      )
+                    }
+                    placeholder="Votre mot de passe"
                   />
 
-                  {error && mode === "register" && (
-                    <div className="text-xs text-red-600">{error}</div>
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    onClick={() =>
+                      setShowPassword(v => !v)
+                    }
+                    className="absolute right-3 top-1/2 mt-1 -translate-y-1/2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+                  >
+                    {showPassword
+                      ? "Masquer"
+                      : "Afficher"}
+                  </button>
+
+                </div>
+
+                <FieldError
+                  id="password-error"
+                  messages={fieldErrors.password}
+                />
+
+              </div>
+
+
+              {/* Erreur générale */}
+
+              {error && (
+
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+                >
+                  {error}
+                </div>
+
+              )}
+
+
+              {/* Message de confirmation */}
+
+              {notice && (
+
+                <div
+                  role="status"
+                  className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200"
+                >
+                  {notice}
+                </div>
+
+              )}
+
+
+              {/* Bouton principal */}
+
+              <button
+                type="submit"
+                disabled={disabled}
+                style={{ color: "#fff" }}
+                className="w-full rounded-xl bg-[#2563EB] px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+              >
+
+                {disabled
+                  ? (
+                    isRegister
+                      ? "Création en cours…"
+                      : "Connexion en cours…"
+                  )
+                  : (
+                    isRegister
+                      ? "Créer mon compte"
+                      : "Se connecter"
                   )}
 
-                  <button className="btn-primary w-full">
-                    {loading ? "Création..." : "Créer mon compte"}
-                  </button>
-                </form>
-              </div>
-            </div>
-          </div>
+              </button>
+
+            </form>
+
+
+            <p className="mt-6 text-center text-sm text-[var(--muted)]">
+
+              {isRegister
+                ? "Déjà un compte ?"
+                : "Pas encore de compte ?"}
+
+              {" "}
+
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={switchMode}
+                className="font-semibold text-blue-700 dark:text-blue-300"
+              >
+                {isRegister
+                  ? "Se connecter"
+                  : "Créer un compte"}
+              </button>
+
+            </p>
+
+          </section>
+
         </div>
+
       </div>
-    </>
+
+    </main>
   );
 }

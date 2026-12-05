@@ -39,10 +39,17 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 def get_survey_or_404(request, survey_id):
     user = request.user
 
+    if not user.is_authenticated:
+        raise Http404
+
     if user.is_staff or user.is_superuser:
         return get_object_or_404(Survey, id=survey_id)
 
-    return get_object_or_404(Survey, id=survey_id, owner=user)
+    return get_object_or_404(
+        Survey,
+        id=survey_id,
+        owner=user,
+    )
 
 
 def get_public_survey_or_404(survey_id):
@@ -70,15 +77,26 @@ def generate_wordcloud_and_stats(text_list):
 
 
 def generate_qr_for_survey(request, survey):
-    """Retourne data URI PNG du QR code pointant vers la page take_survey."""
-    base_url = request.build_absolute_uri("/")[:-1]
-    survey_id = survey.id if hasattr(survey, "id") else int(survey)
-    qr_url = base_url + reverse("take_survey", args=[survey_id])
+    """Génère le QR code public d'une enquête publiée."""
+
+    if survey.status != Survey.STATUS_PUBLISHED:
+        return None
+
+    if not survey.public_id:
+        return None
+
+    qr_url = request.build_absolute_uri(
+        f"/s/{survey.public_id}"
+    )
 
     qr = qrcode.make(qr_url)
+
     buffer = BytesIO()
     qr.save(buffer, format="PNG")
-    qr_base64 = base64.b64encode(buffer.getvalue()).decode()
+
+    qr_base64 = base64.b64encode(
+        buffer.getvalue()
+    ).decode()
 
     return f"data:image/png;base64,{qr_base64}"
 
@@ -255,7 +273,10 @@ def get_filtered_export_data(request, survey):
     respondents = list(respondents_qs.order_by("-created_at"))
 
     responses = (
-        Response.objects.filter(respondent__in=respondents)
+        Response.objects.filter(
+    respondent__in=respondents,
+    question__survey=survey,
+)
         .select_related("respondent", "question")
         .prefetch_related("selected_choices")
     )
@@ -1147,7 +1168,11 @@ def export_survey_excel(request, survey_id):
     response["Content-Disposition"] = (
         f'attachment; filename="{filename}"'
     )
-
+    for sheet in workbook.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    cell.data_type = "s"
     workbook.save(response)
 
     return response

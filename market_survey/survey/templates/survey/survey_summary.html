@@ -66,14 +66,25 @@
     </div>
 
     <hr>
+    {% if survey.status == "published" and qr_code %}
     <div class="text-center my-4">
         <h5>🔗 Partager cette enquête</h5>
-        <img src="{{ qr_code }}" class="border p-2 rounded shadow-sm">
-        <p class="mt-2 text-muted"><small>Scannez pour participer</small></p>
+
+        <img
+            src="{{ qr_code }}"
+            alt="QR code de l'enquête"
+            class="border p-2 rounded shadow-sm"
+        >
+
+        <p class="mt-2 text-muted">
+            <small>Scannez pour participer</small>
+        </p>
+
         <p class="text-primary text-break">
-            🔗 {{ request.scheme }}://{{ request.get_host }}/survey/{{ survey.id }}/take
+            {{ request.scheme }}://{{ request.get_host }}/s/{{ survey.public_id }}
         </p>
     </div>
+{% endif %}
 
     {% if wordcloud_img %}
         <hr>

@@ -117,6 +117,13 @@ function formatDate(value) {
   });
 }
 
+const statusLabels = { draft: "Brouillon", published: "Publié", closed: "Clôturé" };
+const statusColors = {
+  draft: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300",
+  published: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300",
+  closed: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
+};
+
 export default function Surveys() {
   const { access } = useAuth();
   const nav = useNavigate();
@@ -172,21 +179,19 @@ export default function Surveys() {
         survey.title?.toLowerCase().includes(normalizedQuery) ||
         survey.description?.toLowerCase().includes(normalizedQuery);
 
-      const hasQuestions = (survey.questions || []).length > 0;
       const hasResponses = Boolean(survey.has_responses);
 
       const matchesFilter =
         filter === "all" ||
-        (filter === "ready" && hasQuestions) ||
         (filter === "collecting" && hasResponses) ||
-        (filter === "draft" && !hasQuestions);
+        filter === survey.status;
 
       return matchesQuery && matchesFilter;
     });
   }, [surveys, query, filter]);
 
   const readyCount = surveys.filter(
-    (survey) => (survey.questions || []).length > 0
+    (survey) => survey.status === "published"
   ).length;
 
   const collectingCount = surveys.filter(
@@ -212,20 +217,20 @@ export default function Surveys() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f8fafc] py-8 md:py-12">
+    <main className="min-h-screen bg-[var(--bg-page)] py-8 md:py-12">
       <div className="container">
-        <section className="rounded-3xl border border-slate-200 bg-white px-6 py-8 shadow-sm md:px-9 md:py-10">
+        <section className="rounded-3xl border border-[var(--input-border)] bg-[var(--card)] px-5 py-6 shadow-sm md:px-7 md:py-7">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
+              <p className="text-sm font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-300">
                 Espace de travail
               </p>
 
-              <h1 className="mt-2 text-3xl font-extrabold text-slate-950 md:text-4xl">
+              <h1 className="mt-2 text-3xl font-extrabold text-[var(--text-default)] md:text-4xl">
                 Mes enquêtes
               </h1>
 
-              <p className="mt-3 max-w-2xl leading-7 text-slate-600">
+              <p className="mt-3 max-w-2xl leading-7 text-muted">
                 Créez, partagez et suivez toutes vos enquêtes depuis un seul
                 espace.
               </p>
@@ -234,7 +239,7 @@ export default function Surveys() {
             <div className="flex flex-wrap gap-3">
               <Link
                 to="/templates"
-                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex items-center justify-center rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-3 text-sm font-semibold text-[var(--text-default)] transition hover:bg-slate-100 dark:hover:bg-slate-700"
               >
                 Modèles prêts
               </Link>
@@ -248,24 +253,24 @@ export default function Surveys() {
             </div>
           </div>
 
-          <div className="mt-8 grid gap-4 border-t border-slate-100 pt-6 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 p-4">
-              <div className="text-sm text-slate-500">Enquêtes créées</div>
-              <div className="mt-1 text-2xl font-extrabold text-slate-900">
+          <div className="mt-6 grid gap-3 border-t border-slate-200 dark:border-slate-700 pt-6 sm:grid-cols-3">
+            <div className="rounded-xl bg-slate-100 dark:bg-slate-800/70 p-4">
+              <div className="text-sm text-muted">Enquêtes créées</div>
+              <div className="mt-1 text-2xl font-extrabold text-[var(--text-default)]">
                 {surveys.length}
               </div>
             </div>
 
-            <div className="rounded-xl bg-blue-50 p-4">
-              <div className="text-sm text-blue-700">Prêtes à collecter</div>
-              <div className="mt-1 text-2xl font-extrabold text-blue-700">
+            <div className="rounded-xl bg-slate-100 dark:bg-slate-800/70 p-4">
+              <div className="text-sm text-muted">Publiées</div>
+              <div className="mt-1 text-2xl font-extrabold text-[var(--text-default)]">
                 {readyCount}
               </div>
             </div>
 
-            <div className="rounded-xl bg-emerald-50 p-4">
-              <div className="text-sm text-emerald-700">Avec des réponses</div>
-              <div className="mt-1 text-2xl font-extrabold text-emerald-700">
+            <div className="rounded-xl bg-slate-100 dark:bg-slate-800/70 p-4">
+              <div className="text-sm text-muted">Avec des réponses</div>
+              <div className="mt-1 text-2xl font-extrabold text-[var(--text-default)]">
                 {collectingCount}
               </div>
             </div>
@@ -275,10 +280,10 @@ export default function Surveys() {
         <section className="mt-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h2 className="text-xl font-bold text-slate-950">
+              <h2 className="text-xl font-bold text-[var(--text-default)]">
                 Vos questionnaires
               </h2>
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-1 text-sm text-muted">
                 {filteredSurveys.length} enquête
                 {filteredSurveys.length > 1 ? "s" : ""} affichée
                 {filteredSurveys.length > 1 ? "s" : ""}.
@@ -289,42 +294,45 @@ export default function Surveys() {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
+                aria-label="Rechercher une enquête"
                 placeholder="Rechercher une enquête..."
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:w-64"
+                className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-3 text-sm text-[var(--text-default)] outline-none placeholder:text-[var(--muted)] focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-900 sm:w-64"
               />
 
               <select
+                aria-label="Filtrer les enquêtes"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-700 outline-none focus:border-blue-500"
+                className="rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-3 text-sm font-medium text-[var(--text-default)] outline-none focus:border-blue-500"
               >
                 <option value="all">Toutes les enquêtes</option>
-                <option value="ready">Prêtes à collecter</option>
+                <option value="published">Publiées</option>
                 <option value="collecting">Avec des réponses</option>
-                <option value="draft">Sans question</option>
+                <option value="draft">Brouillons</option>
+                <option value="closed">Clôturées</option>
               </select>
             </div>
           </div>
 
           {loading && (
-            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 text-slate-600">
+            <div className="mt-6 rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6 text-muted">
               Chargement des enquêtes…
             </div>
           )}
 
           {!loading && error && (
-            <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm font-medium text-red-700">
+            <div className="mt-6 rounded-2xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-5 text-sm font-medium text-red-700 dark:text-red-300">
               {String(error)}
             </div>
           )}
 
           {!loading && !error && surveys.length === 0 && (
-            <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+            <div className="mt-6 rounded-2xl border border-dashed border-[var(--input-border)] bg-[var(--card)] px-6 py-14 text-center">
               <div className="text-4xl">▣</div>
-              <h2 className="mt-4 text-xl font-bold text-slate-900">
+              <h2 className="mt-4 text-xl font-bold text-[var(--text-default)]">
                 Votre espace est prêt
               </h2>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
                 Créez votre première enquête manuellement, à partir d’un modèle
                 ou avec l’assistant IA.
               </p>
@@ -338,8 +346,8 @@ export default function Surveys() {
           )}
 
           {!loading && !error && surveys.length > 0 && filteredSurveys.length === 0 && (
-            <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-              <h2 className="text-lg font-bold text-slate-900">
+            <div className="mt-6 rounded-2xl border border-dashed border-[var(--input-border)] bg-[var(--card)] px-6 py-12 text-center">
+              <h2 className="text-lg font-bold text-[var(--text-default)]">
                 Aucune enquête ne correspond à cette recherche
               </h2>
               <button
@@ -348,7 +356,7 @@ export default function Surveys() {
                   setQuery("");
                   setFilter("all");
                 }}
-                className="mt-4 text-sm font-semibold text-blue-600 hover:text-blue-800"
+                className="mt-4 text-sm font-semibold text-blue-600 dark:text-blue-300 hover:text-blue-800 dark:hover:text-blue-200"
               >
                 Réinitialiser les filtres
               </button>
@@ -360,18 +368,19 @@ export default function Surveys() {
               {filteredSurveys.map((survey) => {
                 const cover = getSurveyCover(survey);
                 const questionCount = (survey.questions || []).length;
-                const isReady = questionCount > 0;
+                const isReady = survey.status === "published" && Boolean(survey.public_id);
 
                 return (
                   <article
                     key={survey.id}
-                    className="flex overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg"
+                    className="flex overflow-hidden rounded-2xl border border-[var(--input-border)] bg-[var(--card)] shadow-sm transition motion-safe:hover:-translate-y-0.5 hover:border-blue-400 dark:hover:border-blue-500 hover:shadow-md"
                   >
                     <div className="flex w-full flex-col">
                       {cover ? (
                         <img
                           src={cover}
                           alt=""
+                          loading="lazy"
                           className="h-40 w-full object-cover"
                         />
                       ) : (
@@ -384,71 +393,69 @@ export default function Surveys() {
                         <div className="flex items-start justify-between gap-3">
                           <span
                             className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                              isReady
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-amber-50 text-amber-700"
+                              statusColors[survey.status] || "bg-slate-100 text-slate-700"
                             }`}
                           >
-                            {isReady ? "Prête à collecter" : "À compléter"}
+                            {statusLabels[survey.status] || "Statut inconnu"}
                           </span>
 
-                          <span className="text-xs text-slate-400">
+                          <span className="text-xs text-muted">
                             {formatDate(survey.created_at)}
                           </span>
                         </div>
 
-                        <h3 className="mt-4 text-lg font-bold text-slate-900">
+                        <h3 className="mt-4 text-lg font-bold text-[var(--text-default)]">
                           {survey.title}
                         </h3>
 
-                        <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-600">
+                        <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted">
                           {survey.description || "Aucune description fournie."}
                         </p>
 
-                        <div className="mt-5 flex items-center gap-4 border-t border-slate-100 pt-4 text-sm">
-                          <span className="font-semibold text-slate-700">
+                        <div className="mt-5 flex items-center gap-4 border-t border-slate-200 dark:border-slate-700 pt-4 text-sm">
+                          <span className="font-semibold text-[var(--text-default)]">
                             {questionCount} question
                             {questionCount > 1 ? "s" : ""}
                           </span>
 
                           {survey.has_responses && (
-                            <span className="font-semibold text-emerald-700">
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
                               Réponses collectées
                             </span>
                           )}
                         </div>
 
-                        <div className="mt-5 grid grid-cols-2 gap-2">
+                        <div className="mt-auto grid grid-cols-2 gap-2 pt-5">
                           <button
                             type="button"
                             onClick={() => nav(`/surveys/${survey.id}`)}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                            className="rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-3 py-2.5 text-sm font-semibold text-[var(--text-default)] transition hover:bg-slate-100 dark:hover:bg-slate-700"
                           >
                             Voir
                           </button>
 
-                          <Link
+                          {survey.status === "draft" && (<Link
                             to={`/editor?edit=${survey.id}`}
-                            className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-center text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+                            className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-3 py-2.5 text-center text-sm font-semibold text-blue-700 dark:text-blue-300 transition hover:bg-blue-100 dark:hover:bg-blue-900"
                           >
                             Modifier
-                          </Link>
+                          </Link>)}
                         </div>
 
-                        <div className="mt-2 flex items-center justify-between">
-                          <Link
-                            to={`/surveys/${survey.id}/take`}
-                            className="text-sm font-semibold text-blue-600 transition hover:text-blue-800"
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          {isReady ? (<Link
+                            to={`/s/${survey.public_id}`}
+                            className="text-sm font-semibold text-blue-600 dark:text-blue-300 transition hover:text-blue-800 dark:hover:text-blue-200"
                           >
                             Ouvrir le formulaire →
-                          </Link>
+                          </Link>) : (<Link to={`/surveys/${survey.id}`} className="text-sm font-semibold text-blue-600 dark:text-blue-300">Gérer la publication →</Link>)}
 
                           <button
                             type="button"
                             onClick={() =>
                               handleDelete(survey.id, survey.title)
                             }
-                            className="text-sm font-semibold text-red-600 transition hover:text-red-800"
+                            className="text-sm font-semibold text-red-600 dark:text-red-400 transition hover:text-red-800 dark:hover:text-red-300"
                           >
                             Supprimer
                           </button>

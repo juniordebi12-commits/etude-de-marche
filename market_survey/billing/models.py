@@ -2,9 +2,12 @@
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
+from django.db import transaction
 
 User = settings.AUTH_USER_MODEL
 
+class InsufficientBalanceError(ValueError):
+    pass
 
 class BillingAccount(models.Model):
     PLAN_FREE = "free"
@@ -24,52 +27,90 @@ class BillingAccount(models.Model):
 
     # --- Basic account operations (existing) ---
     def deposit(self, credits, reason=None):
-        """Add credits and return new balance."""
-        self.balance = (self.balance or 0) + int(credits)
-        self.updated_at = timezone.now()
-        self.save(update_fields=["balance", "updated_at"])
-        Transaction.objects.create(
-            account=self,
-            amount=credits,
-            type=Transaction.TYPE_DEPOSIT,
-            note=reason,
-        )
+        credits = int(credits)
+
+        if credits <= 0:
+            raise ValueError("Le montant doit être positif.")
+
+        with transaction.atomic():
+            account = BillingAccount.objects.select_for_update().get(
+                pk=self.pk
+            )
+
+            account.balance += credits
+            account.save(update_fields=["balance", "updated_at"])
+
+            Transaction.objects.create(
+                account=account,
+                amount=credits,
+                type=Transaction.TYPE_DEPOSIT,
+                note=reason,
+            )
+
+            self.balance = account.balance
+            self.updated_at = account.updated_at
+
         return self.balance
 
     def withdraw(self, credits, reason=None):
-        """Remove credits (no negative enforcement here; caller should check)."""
-        self.balance = (self.balance or 0) - int(credits)
-        self.updated_at = timezone.now()
-        self.save(update_fields=["balance", "updated_at"])
-        Transaction.objects.create(
-            account=self,
-            amount=-int(credits),
-            type=Transaction.TYPE_WITHDRAWAL,
-            note=reason,
-        )
+        credits = int(credits)
+
+        if credits <= 0:
+            raise ValueError("Le montant doit être positif.")
+
+        with transaction.atomic():
+            account = BillingAccount.objects.select_for_update().get(
+                pk=self.pk
+            )
+
+            if account.balance < credits:
+                raise InsufficientBalanceError(
+                    "Crédits insuffisants."
+                )
+
+            account.balance -= credits
+            account.save(update_fields=["balance", "updated_at"])
+
+            Transaction.objects.create(
+                account=account,
+                amount=-credits,
+                type=Transaction.TYPE_WITHDRAWAL,
+                note=reason,
+            )
+
+            self.balance = account.balance
+            self.updated_at = account.updated_at
+
         return self.balance
 
     # --- New helper methods (A) ---
     def set_plan(self, plan_key, credits_included=0):
-        """
-        Change plan and optionally add included monthly credits.
+        if plan_key not in dict(self.PLAN_CHOICES):
+            raise ValueError("Plan inconnu.")
 
-        Usage:
-            acct.set_plan("pro", credits_included=25000)
-        This will set acct.plan and deposit the included credits.
-        """
-        if plan_key not in dict(self.PLAN_CHOICES).keys():
-            raise ValueError(f"Unknown plan: {plan_key}")
+        credits_included = int(credits_included)
 
-        self.plan = plan_key
-        self.updated_at = timezone.now()
-        # deposit included credits if provided and > 0
-        if credits_included and int(credits_included) > 0:
-            # use deposit to record transaction
-            self.deposit(int(credits_included), reason=f"plan_included:{plan_key}")
-        else:
-            # only save plan change
-            self.save(update_fields=["plan", "updated_at"])
+        if credits_included < 0:
+            raise ValueError("Montant de crédits invalide.")
+
+        with transaction.atomic():
+            account = BillingAccount.objects.select_for_update().get(
+                pk=self.pk
+            )
+
+            account.plan = plan_key
+            account.save(update_fields=["plan", "updated_at"])
+
+            if credits_included > 0:
+                account.deposit(
+                    credits_included,
+                    reason=f"plan_included:{plan_key}",
+                )
+
+            self.plan = account.plan
+            self.balance = account.balance
+            self.updated_at = account.updated_at
+
         return self
 
     @classmethod
@@ -143,26 +184,74 @@ class PurchaseRecord(models.Model):
         ordering = ["-created_at"]
 
     def mark_completed(self, amount_cents=None, provider_payment_id=None):
-        if amount_cents is not None:
-            self.amount_cents = amount_cents
-        if provider_payment_id:
-            if self.provider_data is None:
-                self.provider_data = {}
-            self.provider_data["provider_payment_id"] = provider_payment_id
-        self.status = self.STATUS_COMPLETED
-        self.save(update_fields=["amount_cents", "provider_data", "status", "updated_at"])
-        # if credits positive, credit the account; negative credits represent consumption and are not credited
-        if self.credits and self.credits > 0:
-            # deposit will create a Transaction record
-            self.billing.deposit(self.credits, reason=f"PurchaseRecord #{self.pk}")
+        with transaction.atomic():
+            purchase = PurchaseRecord.objects.select_for_update().get(
+                pk=self.pk
+            )
+
+            if purchase.status == self.STATUS_COMPLETED:
+                self.refresh_from_db()
+                return
+
+            if purchase.status != self.STATUS_PENDING:
+                raise ValueError("Cet achat ne peut pas être confirmé.")
+
+            if amount_cents is not None:
+                if amount_cents != purchase.amount_cents:
+                    raise ValueError("Montant du paiement incorrect.")
+
+            metadata = dict(purchase.provider_data or {})
+
+            if provider_payment_id:
+                metadata["provider_payment_id"] = provider_payment_id
+
+            purchase.provider_data = metadata
+            purchase.status = self.STATUS_COMPLETED
+
+            purchase.save(
+                update_fields=[
+                    "provider_data",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            if purchase.credits > 0:
+                purchase.billing.deposit(
+                    purchase.credits,
+                    reason=f"PurchaseRecord #{purchase.pk}",
+                )
+
+            self.refresh_from_db()
+
 
     def mark_failed(self, reason=None):
-        self.status = self.STATUS_FAILED
-        if self.provider_data is None:
-            self.provider_data = {}
-        if reason:
-            self.provider_data["failure_reason"] = str(reason)
-        self.save(update_fields=["status","provider_data","updated_at"])
+        with transaction.atomic():
+            purchase = PurchaseRecord.objects.select_for_update().get(
+                pk=self.pk
+            )
+
+            if purchase.status != self.STATUS_PENDING:
+                self.refresh_from_db()
+                return
+
+            metadata = dict(purchase.provider_data or {})
+
+            if reason:
+                metadata["failure_reason"] = str(reason)
+
+            purchase.provider_data = metadata
+            purchase.status = self.STATUS_FAILED
+
+            purchase.save(
+                update_fields=[
+                    "status",
+                    "provider_data",
+                    "updated_at",
+                ]
+            )
+
+            self.refresh_from_db()
 
     def __str__(self):
         return f"Purchase #{self.pk} - {self.billing.user.username} - {self.credits} crédits - {self.status}"

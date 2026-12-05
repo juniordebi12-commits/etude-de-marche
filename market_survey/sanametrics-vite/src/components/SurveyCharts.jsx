@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useRef } from "react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -13,11 +13,11 @@ import html2canvas from "html2canvas";
 
 const COLORS = [
   "#2563EB",
-  "#0EA5E9",
-  "#8B5CF6",
-  "#10B981",
-  "#F59E0B",
-  "#EC4899",
+  "#60A5FA",
+  "#0D9488",
+  "#818CF8",
+  "#D97706",
+  "#DB2777",
   "#64748B",
 ];
 
@@ -149,7 +149,7 @@ export default function SurveyCharts({ questions = [] }) {
     try {
       const canvas = await html2canvas(node, {
         scale: 2,
-        backgroundColor: "#FFFFFF",
+        backgroundColor: getComputedStyle(node).backgroundColor,
       });
 
       const safeTitle = String(title || "graphique")
@@ -158,7 +158,7 @@ export default function SurveyCharts({ questions = [] }) {
 
       const link = document.createElement("a");
       link.href = canvas.toDataURL("image/png");
-      link.download = `sanametrics_${safeTitle}.png`;
+      link.download = `sanametric_${safeTitle}.png`;
 
       document.body.appendChild(link);
       link.click();
@@ -197,15 +197,8 @@ export default function SurveyCharts({ questions = [] }) {
 
         const textAnswers = question.textAnswers || [];
 
-        const wordData = useMemo(
-          () => getWordFrequency(textAnswers),
-          [questionId, textAnswers.join("|")]
-        );
-
-        const numericData = useMemo(
-          () => getNumericDistribution(textAnswers),
-          [questionId, textAnswers.join("|")]
-        );
+        const wordData = getWordFrequency(textAnswers);
+        const numericData = getNumericDistribution(textAnswers);
 
         const numericAverage =
           numericData.values.length > 0
@@ -224,11 +217,11 @@ export default function SurveyCharts({ questions = [] }) {
         return (
           <section
             key={questionId}
-            className="rounded-xl border border-[var(--input-border)] bg-white p-4 md:p-6"
+            className="min-w-0 rounded-xl border border-[var(--input-border)] bg-[var(--card)] text-[var(--text-default)] p-4 md:p-6"
           >
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between mb-5">
               <div>
-                <div className="text-xs font-semibold text-[var(--brand)] mb-2">
+                <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">
                   QUESTION {index + 1}
                 </div>
 
@@ -253,16 +246,16 @@ export default function SurveyCharts({ questions = [] }) {
               </button>
             </div>
 
-            <div ref={(node) => (chartRefs.current[questionId] = node)}>
+            <div className="bg-[var(--card)] text-[var(--text-default)]" ref={(node) => { chartRefs.current[questionId] = node; }}>
               {isChoice && (
                 <>
                   {choiceData.length === 0 ? (
-                    <div className="rounded-lg bg-slate-50 p-6 text-sm text-muted">
+                    <div className="rounded-lg bg-[var(--bg-page)] p-6 text-sm text-muted">
                       Aucune réponse disponible pour cette question.
                     </div>
                   ) : (
                     <>
-                      <div className="h-72">
+                      <div className="min-w-0" style={{ height: Math.max(288, choiceData.length * 36 + 48) }}>
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart
                             data={choiceData}
@@ -277,7 +270,7 @@ export default function SurveyCharts({ questions = [] }) {
                             <CartesianGrid
                               strokeDasharray="3 3"
                               horizontal={false}
-                              stroke="rgba(100, 116, 139, 0.18)"
+                              stroke="var(--input-border)" opacity={0.45}
                             />
 
                             <XAxis
@@ -285,7 +278,7 @@ export default function SurveyCharts({ questions = [] }) {
                               allowDecimals={false}
                               tick={{
                                 fontSize: 11,
-                                fill: "#64748B",
+                                fill: "var(--muted)",
                               }}
                             />
 
@@ -295,7 +288,7 @@ export default function SurveyCharts({ questions = [] }) {
                               width={140}
                               tick={{
                                 fontSize: 11,
-                                fill: "#334155",
+                                fill: "var(--text-default)",
                               }}
                               tickFormatter={(name) =>
                                 name.length > 22
@@ -305,6 +298,10 @@ export default function SurveyCharts({ questions = [] }) {
                             />
 
                             <Tooltip
+                               contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--input-border)", borderRadius: 12, color: "var(--text-default)" }}
+                               labelStyle={{ color: "var(--text-default)" }}
+                               itemStyle={{ color: "var(--text-default)" }}
+                               cursor={{ fill: "var(--muted)", opacity: 0.08 }}
                               formatter={(value, name, item) => {
                                 if (name === "count") {
                                   return [
@@ -334,7 +331,7 @@ export default function SurveyCharts({ questions = [] }) {
 
                       <div className="mt-4 overflow-x-auto">
                         <table className="w-full text-sm">
-                          <thead className="border-b text-left text-muted">
+                          <thead className="border-b border-[var(--input-border)] text-left text-muted">
                             <tr>
                               <th className="pb-2 font-medium">Réponse</th>
                               <th className="pb-2 text-center font-medium">
@@ -350,7 +347,7 @@ export default function SurveyCharts({ questions = [] }) {
                             {choiceData.map((item) => (
                               <tr
                                 key={item.name}
-                                className="border-b last:border-0"
+                                className="border-b border-[var(--input-border)] last:border-0"
                               >
                                 <td className="py-2">{item.name}</td>
                                 <td className="py-2 text-center">
@@ -372,36 +369,36 @@ export default function SurveyCharts({ questions = [] }) {
               {isNumeric && (
                 <>
                   {numericData.values.length === 0 ? (
-                    <div className="rounded-lg bg-slate-50 p-6 text-sm text-muted">
+                    <div className="rounded-lg bg-[var(--bg-page)] p-6 text-sm text-muted">
                       Aucune réponse numérique exploitable.
                     </div>
                   ) : (
                     <>
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-5">
-                        <div className="rounded-lg bg-blue-50 p-4">
+                        <div className="rounded-lg bg-[var(--bg-page)] border border-[var(--input-border)] p-4">
                           <div className="text-xs text-muted">Moyenne</div>
-                          <div className="text-xl font-bold text-blue-700 mt-1">
+                          <div className="text-xl font-bold text-[var(--text-default)] mt-1">
                             {numericAverage}
                           </div>
                         </div>
 
-                        <div className="rounded-lg bg-violet-50 p-4">
+                        <div className="rounded-lg bg-[var(--bg-page)] border border-[var(--input-border)] p-4">
                           <div className="text-xs text-muted">Minimum</div>
-                          <div className="text-xl font-bold text-violet-700 mt-1">
+                          <div className="text-xl font-bold text-[var(--text-default)] mt-1">
                             {Math.min(...numericData.values)}
                           </div>
                         </div>
 
-                        <div className="rounded-lg bg-emerald-50 p-4">
+                        <div className="rounded-lg bg-[var(--bg-page)] border border-[var(--input-border)] p-4">
                           <div className="text-xs text-muted">Maximum</div>
-                          <div className="text-xl font-bold text-emerald-700 mt-1">
+                          <div className="text-xl font-bold text-[var(--text-default)] mt-1">
                             {Math.max(...numericData.values)}
                           </div>
                         </div>
 
-                        <div className="rounded-lg bg-amber-50 p-4">
+                        <div className="rounded-lg bg-[var(--bg-page)] border border-[var(--input-border)] p-4">
                           <div className="text-xs text-muted">Réponses</div>
-                          <div className="text-xl font-bold text-amber-700 mt-1">
+                          <div className="text-xl font-bold text-[var(--text-default)] mt-1">
                             {numericData.values.length}
                           </div>
                         </div>
@@ -420,14 +417,14 @@ export default function SurveyCharts({ questions = [] }) {
                           >
                             <CartesianGrid
                               strokeDasharray="3 3"
-                              stroke="rgba(100, 116, 139, 0.18)"
+                              stroke="var(--input-border)" opacity={0.45}
                             />
 
                             <XAxis
                               dataKey="name"
                               tick={{
                                 fontSize: 11,
-                                fill: "#64748B",
+                                fill: "var(--muted)",
                               }}
                             />
 
@@ -435,11 +432,15 @@ export default function SurveyCharts({ questions = [] }) {
                               allowDecimals={false}
                               tick={{
                                 fontSize: 11,
-                                fill: "#64748B",
+                                fill: "var(--muted)",
                               }}
                             />
 
                             <Tooltip
+                               contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--input-border)", borderRadius: 12, color: "var(--text-default)" }}
+                               labelStyle={{ color: "var(--text-default)" }}
+                               itemStyle={{ color: "var(--text-default)" }}
+                               cursor={{ fill: "var(--muted)", opacity: 0.08 }}
                               formatter={(value) => [
                                 `${value} réponse(s)`,
                                 "Effectif",
@@ -448,7 +449,7 @@ export default function SurveyCharts({ questions = [] }) {
 
                             <Bar
                               dataKey="count"
-                              fill="#8B5CF6"
+                              fill="#2563EB"
                               radius={[6, 6, 0, 0]}
                             />
                           </BarChart>
@@ -462,7 +463,7 @@ export default function SurveyCharts({ questions = [] }) {
               {!isChoice && !isNumeric && (
                 <>
                   {textAnswers.length === 0 ? (
-                    <div className="rounded-lg bg-slate-50 p-6 text-sm text-muted">
+                    <div className="rounded-lg bg-[var(--bg-page)] p-6 text-sm text-muted">
                       Aucune réponse libre disponible.
                     </div>
                   ) : (
@@ -473,7 +474,7 @@ export default function SurveyCharts({ questions = [] }) {
                         </h4>
 
                         {wordData.length === 0 ? (
-                          <div className="rounded-lg bg-slate-50 p-5 text-sm text-muted">
+                          <div className="rounded-lg bg-[var(--bg-page)] p-5 text-sm text-muted">
                             Pas assez de mots exploitables pour établir une
                             tendance.
                           </div>
@@ -493,7 +494,7 @@ export default function SurveyCharts({ questions = [] }) {
                                 <CartesianGrid
                                   strokeDasharray="3 3"
                                   horizontal={false}
-                                  stroke="rgba(100, 116, 139, 0.18)"
+                                  stroke="var(--input-border)" opacity={0.45}
                                 />
 
                                 <XAxis
@@ -501,7 +502,7 @@ export default function SurveyCharts({ questions = [] }) {
                                   allowDecimals={false}
                                   tick={{
                                     fontSize: 11,
-                                    fill: "#64748B",
+                                    fill: "var(--muted)",
                                   }}
                                 />
 
@@ -511,11 +512,15 @@ export default function SurveyCharts({ questions = [] }) {
                                   width={100}
                                   tick={{
                                     fontSize: 11,
-                                    fill: "#334155",
+                                    fill: "var(--text-default)",
                                   }}
                                 />
 
                                 <Tooltip
+                               contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--input-border)", borderRadius: 12, color: "var(--text-default)" }}
+                               labelStyle={{ color: "var(--text-default)" }}
+                               itemStyle={{ color: "var(--text-default)" }}
+                               cursor={{ fill: "var(--muted)", opacity: 0.08 }}
                                   formatter={(value) => [
                                     `${value} occurrence(s)`,
                                     "Fréquence",
@@ -524,7 +529,7 @@ export default function SurveyCharts({ questions = [] }) {
 
                                 <Bar
                                   dataKey="count"
-                                  fill="#10B981"
+                                  fill="#3B82F6"
                                   radius={[0, 6, 6, 0]}
                                 />
                               </BarChart>
@@ -542,7 +547,7 @@ export default function SurveyCharts({ questions = [] }) {
                           {textAnswers.slice(0, 20).map((answer, answerIndex) => (
                             <div
                               key={`${answer}-${answerIndex}`}
-                              className="rounded-lg border bg-slate-50 p-3 text-sm"
+                              className="rounded-lg border border-[var(--input-border)] bg-[var(--bg-page)] p-3 text-sm"
                             >
                               {answer}
                             </div>

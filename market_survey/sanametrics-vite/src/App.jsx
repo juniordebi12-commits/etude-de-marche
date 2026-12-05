@@ -47,12 +47,13 @@ import {
 } from "./offline/syncService";
 
 export default function App() {
-  useEffect(() => {
-    // écoute le retour en ligne et tente une synchro au chargement
-    setupOnlineSyncListener();
-    runSync();
-  }, []);
+ useEffect(() => {
+  const cleanup = setupOnlineSyncListener();
 
+  runSync();
+
+  return cleanup;
+}, []);
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)]">
       <Header />
@@ -81,8 +82,9 @@ export default function App() {
           {/* route admin protégée */}
           <Route path="/templates-admin" element={<AdminRoute><TemplatesAdmin /></AdminRoute> } />
 
-          {/* Public route to take a survey (anyone can access collect form) */}
-          <Route path="/surveys/:id/take" element={<SurveyTake />} />
+          {/* Collecte publique sécurisée par UUID */}
+            <Route path="/s/:id" element={<SurveyTake />} />
+            <Route path="/s/:id/thanks" element={<SurveyThanks />} />
 
           {/* Routes protégées — seul l'utilisateur authentifié y accède */}
           <Route element={<ProtectedRoute />}>
@@ -92,7 +94,6 @@ export default function App() {
             <Route path="/editor" element={<Editor />} />
             <Route path="/surveys" element={<Surveys />} />
             <Route path="/surveys/:id" element={<SurveyDetails />} />
-            <Route path="/surveys/:id/thanks" element={<SurveyThanks />} />
           </Route>
 
           {/* 404 */}

@@ -1,26 +1,46 @@
+// src/pages/SurveyThanks.jsx
+
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import html2canvas from "html2canvas";
+import html2canvas from "html2canvas-pro";
 import jsPDF from "jspdf";
 import Confetti from "react-confetti";
 import { useAuth } from "../api/useAuth";
-import { getSurvey } from "../api/useDashboard";
+import { getSurveyForCollection } from "../api/useDashboard";
 
-function answerLabel(answer) {
-  if (answer?.answer_text) return answer.answer_text;
-
-  if (Array.isArray(answer?.selected_choices)) {
-    return answer.selected_choices
-      .map((choice) => {
-        if (typeof choice === "string") return choice;
-        return choice?.text || choice?.label || choice?.value || "";
-      })
-      .filter(Boolean)
-      .join(", ");
+function answerLabel(answer, question) {
+  if (answer?.answer_text != null && answer.answer_text !== "") {
+    return String(answer.answer_text);
   }
 
-  return answer?.selected_choices || "—";
+  if (Array.isArray(answer?.selected_choices)) {
+    return (
+      answer.selected_choices
+        .map((choice) => {
+          const key = typeof choice === "object" ? choice?.id : choice;
+
+          return (
+            choice?.text ||
+            choice?.label ||
+            question?.choices?.find(
+              (c) => String(c.id) === String(key)
+            )?.text ||
+            String(choice?.value ?? key ?? "")
+          );
+        })
+        .filter(Boolean)
+        .join(", ") || "—"
+    );
+  }
+
+  return String(answer?.selected_choices ?? "—");
 }
+
+const secondary =
+  "inline-flex items-center justify-center rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-3 text-sm font-semibold !text-[var(--text-default)] hover:bg-[var(--bg-page)] transition";
+
+const primary =
+  "inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold !text-white hover:bg-blue-700 transition";
 
 export default function SurveyThanks() {
   const { id } = useParams();
@@ -28,64 +48,97 @@ export default function SurveyThanks() {
   const nav = useNavigate();
   const location = useLocation();
 
-  const [surveyTitle, setSurveyTitle] = useState("");
-  const [loadingTitle, setLoadingTitle] = useState(false);
-  const [showConfetti, setShowConfetti] = useState(true);
+  const publicId = String(id || "").toLowerCase();
+
+  const [survey, setSurvey] = useState(() => {
+    const snapshot = location.state?.survey;
+
+    return snapshot?.public_id === publicId
+      ? snapshot
+      : null;
+  });
+
+  const [showConfetti, setShowConfetti] = useState(
+    () =>
+      !window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)"
+      )?.matches
+  );
+
+  const [exporting, setExporting] = useState(false);
 
   const receiptRef = useRef(null);
+
   const receiptNumber = useRef(
-    `S-${id}-${Date.now().toString().slice(-5)}`
+    location.state?.clientUuid
+      ? `S-${location.state.clientUuid}`
+      : "Non disponible"
+  );
+
+  const receiptDate = useRef(
+    new Date().toLocaleString("fr-FR")
   );
 
   const passedAnswers = location.state?.answers || [];
   const passedRespondent = location.state?.respondent || null;
 
-  const isOnlineResponse =
-    !access || passedRespondent?.interviewer_name === "Réponse en ligne";
+  const hasReceipt =
+    Array.isArray(passedAnswers) &&
+    passedAnswers.length > 0;
+
+  const isInternalCollection =
+    Boolean(access) && location.state?.isPublic === false;
+
+  const isOnlineResponse = !isInternalCollection;
 
   useEffect(() => {
     let mounted = true;
 
-    async function loadSurveyTitle() {
-      if (!id) return;
+    const snapshot = location.state?.survey;
 
-      setLoadingTitle(true);
+    if (snapshot?.public_id === publicId) {
+      setSurvey(snapshot);
+    } else {
+      setSurvey(null);
 
-      try {
-        const survey = await getSurvey(access, id);
-
-        if (mounted) {
-          setSurveyTitle(survey?.title || "");
-        }
-      } catch {
-        if (mounted) {
-          setSurveyTitle("");
-        }
-      } finally {
-        if (mounted) {
-          setLoadingTitle(false);
-        }
+      if (publicId && hasReceipt) {
+        getSurveyForCollection(null, publicId)
+          .then((data) => {
+            if (mounted) {
+              setSurvey(data);
+            }
+          })
+          .catch(() => {
+            // Le récapitulatif reste accessible même
+            // si le questionnaire n'est plus disponible.
+          });
       }
     }
-
-    loadSurveyTitle();
 
     return () => {
       mounted = false;
     };
-  }, [id, access]);
+  }, [publicId, location.state, hasReceipt]);
 
   async function downloadReceiptPdf() {
-    if (!receiptRef.current) return;
+    if (!receiptRef.current || exporting || !hasReceipt) {
+      return;
+    }
+
+    setExporting(true);
 
     try {
       const canvas = await html2canvas(receiptRef.current, {
         scale: 2,
         useCORS: true,
         backgroundColor: "#ffffff",
+
+        onclone: (doc) => {
+          doc.documentElement.classList.remove("dark");
+          doc.documentElement.style.colorScheme = "light";
+        },
       });
 
-      const imageData = canvas.toDataURL("image/png");
       const pdf = new jsPDF({
         orientation: "portrait",
         unit: "pt",
@@ -93,199 +146,275 @@ export default function SurveyThanks() {
       });
 
       const margin = 32;
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const printableWidth = pageWidth - margin * 2;
-      const printableHeight = pageHeight - margin * 2;
 
-      const imageHeight = (canvas.height * printableWidth) / canvas.width;
+      const width =
+        pdf.internal.pageSize.getWidth() - 2 * margin;
 
-      let remainingHeight = imageHeight;
-      let imageY = margin;
+      const height =
+        pdf.internal.pageSize.getHeight() - 2 * margin;
 
-      pdf.addImage(
-        imageData,
-        "PNG",
-        margin,
-        imageY,
-        printableWidth,
-        imageHeight
+      const sliceHeight = Math.max(
+        1,
+        Math.floor((height * canvas.width) / width)
       );
 
-      remainingHeight -= printableHeight;
+      for (
+        let y = 0;
+        y < canvas.height;
+        y += sliceHeight
+      ) {
+        const slice = document.createElement("canvas");
 
-      while (remainingHeight > 0) {
-        pdf.addPage();
+        slice.width = canvas.width;
 
-        imageY = margin - (imageHeight - remainingHeight);
-
-        pdf.addImage(
-          imageData,
-          "PNG",
-          margin,
-          imageY,
-          printableWidth,
-          imageHeight
+        slice.height = Math.min(
+          sliceHeight,
+          canvas.height - y
         );
 
-        remainingHeight -= printableHeight;
+        slice.getContext("2d").drawImage(
+          canvas,
+          0,
+          y,
+          slice.width,
+          slice.height,
+          0,
+          0,
+          slice.width,
+          slice.height
+        );
+
+        if (y > 0) {
+          pdf.addPage();
+        }
+
+        pdf.addImage(
+          slice.toDataURL("image/png"),
+          "PNG",
+          margin,
+          margin,
+          width,
+          (slice.height * width) / slice.width
+        );
       }
 
-      pdf.save(`confirmation_sanametrics_${id}.pdf`);
+      pdf.save(
+        `confirmation_sanametric_${publicId}.pdf`
+      );
     } catch (error) {
-      console.error("Erreur lors de la génération du PDF :", error);
-      alert("Impossible de générer le récapitulatif PDF.");
+      console.error("Erreur PDF", error);
+
+      alert(
+        "Impossible de générer le récapitulatif PDF."
+      );
+    } finally {
+      setExporting(false);
     }
   }
 
   return (
-    <main className="min-h-screen bg-[#f8fafc] py-8 md:py-12">
-      {showConfetti && (
+    <main className="min-h-screen bg-[var(--bg-page)] px-4 py-8 md:py-12 text-[var(--text-default)]">
+
+      {hasReceipt && showConfetti && (
         <Confetti
           recycle={false}
-          numberOfPieces={130}
+          numberOfPieces={65}
+          style={{ pointerEvents: "none" }}
           onConfettiComplete={() => setShowConfetti(false)}
         />
       )}
 
-      <div className="container max-w-3xl">
+      <div className="mx-auto max-w-3xl space-y-4">
+
         <section
           ref={receiptRef}
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          className="overflow-hidden rounded-2xl border border-[var(--input-border)] bg-[var(--card)] shadow-sm"
         >
-          <div className="h-1.5 bg-blue-600" />
+          <div className="h-1 bg-blue-600" />
 
           <div className="p-5 md:p-8">
-            <div className="flex flex-col gap-5 border-b border-slate-100 pb-6 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-xl">
-                  ✓
-                </div>
 
-                <h1 className="text-2xl font-extrabold text-slate-950 md:text-3xl">
-                  {isOnlineResponse
+            <div className="text-center">
+
+              <div
+                className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                aria-hidden="true"
+              >
+                {hasReceipt ? "✓" : "i"}
+              </div>
+
+              <h1 className="text-2xl font-bold md:text-3xl">
+                {!hasReceipt
+                  ? "Récapitulatif indisponible"
+                  : isOnlineResponse
                     ? "Merci pour votre participation !"
                     : "Réponse enregistrée avec succès !"}
-                </h1>
+              </h1>
 
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  {loadingTitle
-                    ? "Enregistrement de votre réponse…"
-                    : surveyTitle
-                      ? `Votre réponse a été ajoutée à l’enquête « ${surveyTitle} ».`
-                      : "Votre réponse a bien été enregistrée."}
-                </p>
-              </div>
+              <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
+                {!hasReceipt
+                  ? "Aucune réponse à afficher pour cette session."
+                  : survey?.title
+                    ? `Votre réponse a été ajoutée à l’enquête « ${survey.title} ».`
+                    : "Votre réponse a bien été enregistrée."}
+              </p>
 
-              <div className="rounded-xl bg-slate-50 px-4 py-3 text-left sm:text-right">
-                <p className="text-xs font-medium text-slate-500">
-                  Référence
-                </p>
-                <p className="mt-1 font-mono text-sm font-semibold text-slate-800">
-                  {receiptNumber.current}
-                </p>
-                <p className="mt-2 text-xs text-slate-500">
-                  {new Date().toLocaleString("fr-FR")}
-                </p>
-              </div>
             </div>
 
-            {passedRespondent?.participant_name && (
-              <div className="mt-5 rounded-xl bg-blue-50 px-4 py-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
-                  Participant
-                </p>
-                <p className="mt-1 text-sm font-medium text-slate-800">
-                  {passedRespondent.participant_name}
-                </p>
-              </div>
-            )}
+            {hasReceipt && (
+              <>
+                <div className="mt-6 grid gap-3 rounded-xl border border-[var(--input-border)] bg-[var(--bg-page)] p-4 text-sm sm:grid-cols-2">
 
-            <div className="mt-6">
-              <div className="flex items-center justify-between gap-4">
-                <h2 className="text-base font-bold text-slate-900">
-                  Récapitulatif de vos réponses
-                </h2>
+                  <div>
+                    <p className="text-xs text-[var(--muted)]">
+                      Référence locale
+                    </p>
 
-                {passedAnswers.length > 0 && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                    <div className="mt-1 font-mono font-semibold break-all">
+                      {receiptNumber.current}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-[var(--muted)]">
+                      Date
+                    </p>
+
+                    <div className="mt-1 font-medium">
+                      {receiptDate.current}
+                    </div>
+                  </div>
+
+                  {isInternalCollection && passedRespondent?.interviewer_name && (
+                    <div className="sm:col-span-2">
+                      <p className="text-xs text-[var(--muted)]">Enquêteur</p>
+                      <div className="mt-1 font-medium break-words">{passedRespondent.interviewer_name}</div>
+                    </div>
+                  )}
+                  {passedRespondent?.participant_name && (
+                    <div className="sm:col-span-2">
+
+                      <p className="text-xs text-[var(--muted)]">
+                        Participant
+                      </p>
+
+                      <div className="mt-1 font-medium break-words">
+                        {passedRespondent.participant_name}
+                      </div>
+
+                    </div>
+                  )}
+
+                </div>
+
+                <div className="mt-7 flex flex-wrap items-center justify-between gap-2">
+
+                  <h2 className="font-bold">
+                    Récapitulatif de vos réponses
+                  </h2>
+
+                  <span className="text-xs text-[var(--muted)]">
                     {passedAnswers.length} réponse
                     {passedAnswers.length > 1 ? "s" : ""}
                   </span>
-                )}
-              </div>
 
-              {passedAnswers.length > 0 ? (
-                <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100">
-                  {passedAnswers.map((answer, index) => (
-                    <div key={index} className="px-4 py-4">
-                      <p className="text-sm font-semibold text-slate-800">
-                        {answer.question_text ||
-                          answer.question ||
-                          `Question ${index + 1}`}
-                      </p>
-
-                      <p className="mt-1 text-sm leading-6 text-slate-600">
-                        {answerLabel(answer)}
-                      </p>
-                    </div>
-                  ))}
                 </div>
-              ) : (
-                <p className="mt-3 text-sm text-slate-500">
-                  Le récapitulatif détaillé n’est plus disponible après
-                  actualisation de cette page.
-                </p>
-              )}
-            </div>
+
+                <div className="mt-3 divide-y divide-[var(--input-border)] rounded-xl border border-[var(--input-border)]">
+
+                  {passedAnswers.map((answer, index) => {
+                    const question = survey?.questions?.find(
+                      (q) =>
+                        String(q.id) ===
+                        String(
+                          answer.question_id ??
+                          answer.question?.id ??
+                          answer.question
+                        )
+                    );
+
+                    return (
+                      <div
+                        key={answer.question_id ?? index}
+                        className="p-4 break-words"
+                      >
+                        <div className="text-xs font-semibold text-[var(--muted)]">
+                          QUESTION{" "}
+                          {String(index + 1).padStart(2, "0")}
+                        </div>
+
+                        <div className="mt-1 text-sm font-semibold">
+                          {answer.question_text ||
+                            question?.text ||
+                            answer.question?.text ||
+                            (typeof answer.question === "string"
+                              ? answer.question
+                              : `Question ${index + 1}`)}
+                        </div>
+
+                        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--muted)]">
+                          {answerLabel(answer, question)}
+                        </p>
+                      </div>
+                    );
+                  })}
+
+                </div>
+              </>
+            )}
+
           </div>
         </section>
 
-        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <button
-            type="button"
-            onClick={downloadReceiptPdf}
-            className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            Télécharger mon récapitulatif PDF
-          </button>
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 
-          {access ? (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Link
-                to={`/surveys/${id}/take`}
-                className="rounded-xl border border-slate-300 px-4 py-2.5 text-center text-sm font-semibold text-slate-700 no-underline transition hover:bg-slate-50"
-              >
-                Nouvelle saisie
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => nav(`/dashboard/survey/${id}`)}
-                className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
-              >
-                Voir les résultats
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => nav("/")}
-                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                Terminer
-              </button>
-
-              <Link
-                to={`/surveys/${id}/take`}
-                className="text-on-brand rounded-xl bg-blue-600 px-4 py-2.5 text-center text-sm font-semibold no-underline transition hover:bg-blue-700"
-              >
-                Répondre à nouveau
-              </Link>
-            </div>
+          {hasReceipt && (
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={downloadReceiptPdf}
+              className={`${secondary} disabled:opacity-50`}
+            >
+              {exporting
+                ? "Préparation du PDF…"
+                : "Télécharger le PDF"}
+            </button>
           )}
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+
+            <Link
+              to={`/s/${publicId}`}
+              className={secondary}
+            >
+              {isInternalCollection
+                ? "Nouvelle saisie"
+                : "Répondre à nouveau"}
+            </Link>
+
+            <button
+              type="button"
+              onClick={() =>
+                nav(
+                  isInternalCollection
+                    ? "/surveys"
+                    : "/"
+                )
+              }
+              className={primary}
+            >
+              {isInternalCollection
+                ? "Mes questionnaires"
+                : "Terminer"}
+            </button>
+
+          </div>
         </div>
+
+        <p className="text-center text-xs text-[var(--muted)]">
+          Propulsé par SanaMetric
+        </p>
+
       </div>
     </main>
   );

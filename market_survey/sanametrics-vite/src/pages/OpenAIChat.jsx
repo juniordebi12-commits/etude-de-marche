@@ -167,28 +167,28 @@ Règles :
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="container py-10 md:py-16">
+    <main className="min-h-screen bg-[var(--bg-page)] text-[var(--text-default)]">
+      <div className="container py-8 md:py-10">
         <section className="mx-auto max-w-4xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300">
-            Assistant SanaMetrics
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700 dark:text-blue-300">
+            ✦ Assistant SanaMetric
           </p>
 
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-white md:text-5xl">
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--text-default)] md:text-4xl">
             Créez un questionnaire avec l’IA.
           </h1>
 
-          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
+          <p className="mt-4 max-w-2xl text-base leading-7 text-[var(--muted)]">
             Décrivez votre besoin. L’assistant prépare un modèle que vous
             pourrez vérifier puis personnaliser dans l’éditeur.
           </p>
 
-          <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl md:p-7">
+          <div className="mt-6 rounded-2xl border border-slate-700 bg-[#111827] p-5 shadow-sm md:p-7">
             <label
               htmlFor="ai-request"
               className="text-sm font-semibold text-white"
             >
-              Quel questionnaire souhaites-tu créer ?
+              Quel questionnaire souhaitez-vous créer ?
             </label>
 
             <textarea
@@ -197,10 +197,11 @@ Règles :
               onChange={(event) => setInput(event.target.value)}
               rows={5}
               placeholder="Ex. Crée une enquête de satisfaction pour les clients d’une banque à Brazzaville. Je veux connaître la qualité de l’accueil, la rapidité du service et les points à améliorer."
-              className="mt-3 w-full resize-y rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm leading-6 text-white outline-none placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+              className="mt-3 w-full resize-y rounded-2xl border border-slate-700 bg-[#0f172a] px-4 py-3 text-sm leading-6 !text-white outline-none placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
             />
 
-            <div className="mt-4 flex flex-wrap gap-2">
+            <p className="mt-4 text-xs font-semibold !text-slate-300">Exemples de demandes</p>
+            <div className="mt-2 flex flex-wrap gap-2">
               {EXAMPLES.map((example) => (
                 <button
                   key={example}
@@ -215,7 +216,7 @@ Règles :
 
             <div className="mt-6 flex flex-col gap-3 border-t border-slate-800 pt-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs leading-5 text-slate-400">
-                Tu pourras modifier toutes les questions avant de publier
+                Vous pourrez modifier toutes les questions avant de publier
                 l’enquête.
               </p>
 
@@ -223,7 +224,7 @@ Règles :
                 type="button"
                 onClick={send}
                 disabled={loading || !input.trim()}
-                className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-xl bg-[#C6F36B] px-5 py-3 text-sm font-bold !text-[#111827] transition hover:bg-[#b5e45a] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading
                   ? "Génération en cours…"
@@ -233,7 +234,7 @@ Règles :
           </div>
 
           {error && (
-            <div className="mt-6 rounded-2xl border border-red-500/40 bg-red-500/10 px-5 py-4 text-sm text-red-100">
+            <div className="mt-6 rounded-2xl border border-red-500/40 bg-red-500/10 px-5 py-4 text-sm text-red-700 dark:text-red-200">
               {error}
             </div>
           )}
@@ -241,30 +242,30 @@ Règles :
 
         {template && (
           <section className="mx-auto mt-10 max-w-5xl">
-            <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/80 shadow-xl">
-              <div className="border-b border-slate-800 p-6 md:p-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+            <div className="overflow-hidden rounded-3xl border border-[var(--input-border)] bg-[var(--card)] shadow-sm">
+              <div className="border-b border-[var(--input-border)] p-6 md:p-8">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
                   Aperçu du questionnaire proposé
                 </p>
 
                 <div className="mt-3 flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
                   <div className="max-w-2xl">
-                    <h2 className="text-2xl font-extrabold text-white md:text-3xl">
+                    <h2 className="text-2xl font-extrabold text-[var(--text-default)] md:text-3xl">
                       {template.title || "Questionnaire sans titre"}
                     </h2>
 
                     {template.description && (
-                      <p className="mt-3 leading-7 text-slate-300">
+                      <p className="mt-3 leading-7 text-[var(--muted)]">
                         {template.description}
                       </p>
                     )}
                   </div>
 
-                  <div className="shrink-0 rounded-2xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-center">
-                    <div className="text-2xl font-extrabold text-cyan-300">
+                  <div className="shrink-0 rounded-2xl border border-[var(--input-border)] bg-[var(--bg-page)] px-4 py-3 text-center">
+                    <div className="text-2xl font-extrabold text-blue-700 dark:text-blue-300">
                       {questions.length}
                     </div>
-                    <div className="text-xs font-medium text-slate-300">
+                    <div className="text-xs font-medium text-[var(--muted)]">
                       questions proposées
                     </div>
                   </div>
@@ -274,31 +275,31 @@ Règles :
               <div className="p-5 md:p-8">
                 <div className="space-y-4">
                   {questions.map((question, index) => {
-                    const type = String(question?.type || "text").toLowerCase();
+                    const type = String(question?.question_type || question?.type || "text").toLowerCase();
                     const options = getQuestionOptions(question);
 
                     return (
                       <article
                         key={`${getQuestionText(question)}-${index}`}
-                        className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4 md:p-5"
+                        className="rounded-2xl border border-[var(--input-border)] bg-[var(--bg)] p-4 md:p-5"
                       >
                         <div className="flex gap-4">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold !text-white">
                             {index + 1}
                           </div>
 
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="font-semibold leading-6 text-white">
+                              <h3 className="font-semibold leading-6 text-[var(--text-default)]">
                                 {getQuestionText(question)}
                               </h3>
 
-                              <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                              <span className="rounded-full bg-[var(--bg-page)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted)]">
                                 {TYPE_LABELS[type] || "Réponse libre"}
                               </span>
 
                               {question?.required !== false && (
-                                <span className="text-xs font-semibold text-rose-300">
+                                <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
                                   Obligatoire
                                 </span>
                               )}
@@ -309,14 +310,14 @@ Règles :
                                 {options.map((option, optionIndex) => (
                                   <div
                                     key={`${option}-${optionIndex}`}
-                                    className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300"
+                                    className="rounded-lg border border-[var(--input-border)] px-3 py-2 text-sm text-[var(--muted)]"
                                   >
                                     {type === "multiple" ? "☐" : "◯"} {option}
                                   </div>
                                 ))}
                               </div>
                             ) : (
-                              <div className="mt-4 rounded-lg border border-dashed border-slate-700 px-3 py-2 text-sm text-slate-500">
+                              <div className="mt-4 rounded-lg border border-dashed border-[var(--input-border)] px-3 py-2 text-sm text-[var(--muted)]">
                                 Réponse à renseigner par le participant
                               </div>
                             )}
@@ -327,8 +328,8 @@ Règles :
                   })}
                 </div>
 
-                <div className="mt-8 flex flex-col gap-3 border-t border-slate-800 pt-6 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-slate-400">
+                <div className="mt-8 flex flex-col gap-3 border-t border-[var(--input-border)] pt-6 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-[var(--muted)]">
                     Ce modèle reste modifiable : questions, choix, ordre et
                     informations de l’enquête.
                   </p>
@@ -336,7 +337,7 @@ Règles :
                   <button
                     type="button"
                     onClick={injectIntoEditor}
-                    className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-500"
+                    className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold !text-white transition hover:bg-blue-700"
                   >
                     Ouvrir et modifier dans l’éditeur →
                   </button>

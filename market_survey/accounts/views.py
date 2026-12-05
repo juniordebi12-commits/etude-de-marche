@@ -1,95 +1,176 @@
-# accounts/views.py
-from rest_framework import generics, permissions
-from .serializers import UserSerializer, RegisterSerializer
+from django.conf import settings
 from django.contrib.auth import get_user_model
+
+from rest_framework import generics, permissions, status
+from rest_framework.views import APIView
 from rest_framework.response import Response
+
 from rest_framework_simplejwt.views import TokenObtainPairView
-from .serializers import EmailOrUsernameTokenSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+from .serializers import (
+    UserSerializer,
+    RegisterSerializer,
+    EmailOrUsernameTokenSerializer,
+)
 
 
 User = get_user_model()
 
+
 class RegisterView(generics.CreateAPIView):
-    """
-    Endpoint d'inscription:
-    POST /api/auth/register/
-    body: { "username": "...", "password": "...", "email": "..." }
-    """
+
     queryset = User.objects.all()
     permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
     serializer_class = RegisterSerializer
+
+    throttle_scope = "register"
+
+    def create(self, request, *args, **kwargs):
+
+        if not getattr(
+            settings,
+            "REGISTRATION_ENABLED",
+            True,
+        ):
+            return Response(
+                {
+                    "detail": (
+                        "Les inscriptions sont "
+                        "temporairement fermées."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        return super().create(
+            request,
+            *args,
+            **kwargs,
+        )
 
 
 class MeView(generics.RetrieveAPIView):
-    """
-    GET /api/auth/me/  (nécessite un JWT valide)
 
-    IMPORTANT:
-    - Nous évitons d'importer billing.models au niveau module (pour éviter
-      les problèmes d'ordre d'import / INSTALLED_APPS). On importe localement
-      dans la méthode get().
-    - On renvoie aussi un flag 'is_admin' pour faciliter la détection côté frontend.
-    """
     serializer_class = UserSerializer
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (
+        permissions.IsAuthenticated,
+    )
 
     def get_object(self):
         return self.request.user
 
     def get(self, request, *args, **kwargs):
+
+        from billing.models import BillingAccount
+
         user = request.user
+        data = self.get_serializer(user).data
 
-        # import localement pour éviter les erreurs si billing n'est pas encore dans INSTALLED_APPS
-        BillingAccount = None
-        try:
-            from billing.models import BillingAccount  # import local
-            BillingAccount = BillingAccount
-        except Exception:
-            # si l'import échoue (app non installée ou erreur), on continue sans billing
-            BillingAccount = None
+        billing = BillingAccount.objects.filter(
+            user=user
+        ).first()
 
-        billing = None
-        if BillingAccount:
-            try:
-                billing = BillingAccount.objects.get(user=user)
-            except BillingAccount.DoesNotExist:
-                billing = None
-            except Exception:
-                billing = None
-
-        # construire la réponse (champ is_admin pour le frontend)
-        is_admin_flag = bool(
-            getattr(user, "is_staff", False)
-            or getattr(user, "is_superuser", False)
-            or getattr(user, "is_admin", False)
+        pilot_mode = getattr(
+            settings,
+            "PILOT_MODE",
+            False,
         )
 
-        data = {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email or "",
-            "is_staff": bool(user.is_staff),
-            "is_superuser": bool(user.is_superuser),
-            "is_admin": is_admin_flag,
+        free_exports = (
+            pilot_mode
+            and user.pk == settings.PILOT_OWNER_ID
+        )
+
+        data.update({
             "plan": billing.plan if billing else "free",
             "credits_balance": billing.balance if billing else 0,
-        }
+            "pilot_mode": pilot_mode,
+            "free_exports": free_exports,
+        })
+
         return Response(data)
-    
-class EmailOrUsernameTokenView(TokenObtainPairView):
-    serializer_class = TokenObtainPairSerializer
+
+
+class EmailOrUsernameTokenView(
+    TokenObtainPairView
+):
+
+    serializer_class = EmailOrUsernameTokenSerializer
+
+    throttle_scope = "login"
 
     def post(self, request, *args, **kwargs):
-        # on valide email/username
-        serializer = EmailOrUsernameTokenSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+
+        serializer = self.get_serializer(
+            data=request.data
+        )
+
+        serializer.is_valid(
+            raise_exception=True
+        )
+
         user = serializer.validated_data["user"]
 
-        # on génère le token JWT
-        token = TokenObtainPairSerializer.get_token(user)
+        token = TokenObtainPairSerializer.get_token(
+            user
+        )
 
         return Response({
             "refresh": str(token),
             "access": str(token.access_token),
         })
+
+
+class LogoutView(APIView):
+
+    permission_classes = (
+        permissions.AllowAny,
+    )
+
+    authentication_classes = ()
+
+    def post(self, request):
+
+        if not isinstance(request.data, dict):
+            return Response(
+                {"detail": "Données invalides."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        refresh_token = request.data.get("refresh")
+
+        if (
+            not isinstance(refresh_token, str)
+            or not refresh_token
+        ):
+            return Response(
+                {
+                    "detail": (
+                        "Le jeton de renouvellement "
+                        "est requis."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+
+        except TokenError:
+            return Response(
+                {
+                    "detail": (
+                        "Jeton invalide ou expiré."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            status=status.HTTP_204_NO_CONTENT
+        )

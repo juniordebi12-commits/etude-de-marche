@@ -1,8 +1,10 @@
 import { useState } from "react";
+import {
+  API_BASE,
+  getValidAccessToken,
+} from "../api/authSession";
 
-const FEEDBACK_API = import.meta.env.DEV
-  ? "http://127.0.0.1:8000/api/feedback/"
-  : "https://etude-de-marche.onrender.com/api/feedback/";
+const FEEDBACK_API = `${API_BASE}/api/feedback/`;
 
 const FeedbackWidget = () => {
   const [open, setOpen] = useState(false);
@@ -20,7 +22,7 @@ const FeedbackWidget = () => {
 
     try {
       // 🔑 TOKEN JWT (TON NOM EXACT)
-      const token = localStorage.getItem("sana_access");
+      const token = await getValidAccessToken();
 
       const response = await fetch(FEEDBACK_API, {
         method: "POST",
@@ -35,10 +37,23 @@ const FeedbackWidget = () => {
         }),
       });
 
-      if (!response.ok) {
-        const text = await response.text();
-        throw new Error(`HTTP ${response.status} – ${text}`);
-      }
+      if (response.status === 429) {
+  throw new Error(
+    "Vous avez atteint la limite d’envoi d’avis. Réessayez plus tard."
+  );
+}
+
+if (response.status === 401) {
+  throw new Error(
+    "Votre session a expiré. Veuillez vous reconnecter."
+  );
+}
+
+if (!response.ok) {
+  throw new Error(
+    "Impossible d’envoyer votre avis. Veuillez réessayer."
+  );
+}
 
       // ✅ Succès
       setSuccess(true);
@@ -50,7 +65,11 @@ const FeedbackWidget = () => {
       }, 1500);
     } catch (err) {
       console.error("❌ Erreur feedback :", err);
-      setError("Impossible d’envoyer le feedback.");
+      setError(
+  err.message === "Failed to fetch"
+    ? "Connexion au serveur impossible. Vérifiez votre connexion."
+    : err.message
+);
     } finally {
       setLoading(false);
     }

@@ -308,6 +308,14 @@ def build_survey_summary(survey):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def chat_proxy(request):
+    if not getattr(settings, "AI_ENABLED", False):
+        return Response(
+            {
+                "ok": False,
+                "error": "La génération IA est temporairement indisponible.",
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     payload = request.data or {}
     messages = payload.get("messages") or []
 
@@ -374,6 +382,14 @@ def chat_proxy(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def analyze_survey(request, survey_id):
+    if not getattr(settings, "AI_ENABLED", False):
+        return Response(
+            {
+                "ok": False,
+                "error": "L'analyse IA est temporairement indisponible.",
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     if request.user.is_staff or request.user.is_superuser:
         accessible_surveys = Survey.objects.all()
     else:

@@ -1,4 +1,6 @@
+
 // src/api/useAuth.jsx
+
 import React, {
   createContext,
   useContext,
@@ -6,195 +8,362 @@ import React, {
   useState,
   useCallback,
 } from "react";
-import { apiPost, API_BASE } from "./useApi";
+
+import { apiGet, apiPost } from "./useApi";
+
+import {
+  API_BASE,
+  getSession,
+  getAccessToken,
+  getRefreshToken,
+  getValidAccessToken,
+  refreshAccessToken,
+  subscribeSession,
+  startSession,
+  saveUser,
+  clearSession,
+  logoutSession,
+} from "./authSession";
+
 
 const AuthContext = createContext(null);
-const ACCESS_KEY = "sana_access";
-const REFRESH_KEY = "sana_refresh";
-const USER_KEY = "sana_user";
 
-/* ---------- utilitaires ---------- */
-function truthy(v) {
-  if (v === true) return true;
-  if (v === false || v === null || v === undefined) return false;
-  return String(v).trim().toLowerCase() === "true";
+
+// ==============================
+// Gestion des administrateurs
+// ==============================
+
+function computeIsAdminFromUser(user) {
+  if (!user) return false;
+
+  return (
+    user.is_admin === true ||
+    user.is_staff === true ||
+    user.is_superuser === true
+  );
 }
 
-function computeIsAdminFromUser(u) {
-  if (!u) return false;
-  if (u.role && String(u.role).trim().toLowerCase() === "admin") return true;
-  if (u.is_admin === true || u.isAdmin === true) return true;
-  if (truthy(u.is_staff) || truthy(u.isStaff)) return true;
-  if (truthy(u.is_superuser) || truthy(u.isSuperuser)) return true;
-  if (u.admin === true || truthy(u.admin)) return true;
-  // fallback: any key containing 'admin' true-ish
-  for (const k of Object.keys(u || {})) {
-    try {
-      if (k.toLowerCase().includes("admin") && truthy(u[k])) return true;
-    } catch (e) {}
-  }
-  return false;
-}
 
-/* ---------- Provider ---------- */
+// ==============================
+// Auth Provider
+// ==============================
+
 export function AuthProvider({ children }) {
-  const [access, setAccess] = useState(localStorage.getItem(ACCESS_KEY));
-  const [refresh, setRefresh] = useState(localStorage.getItem(REFRESH_KEY));
-  const [user, setUser] = useState(
-    JSON.parse(localStorage.getItem(USER_KEY) || "null")
-  );
-  const [loading, setLoading] = useState(false);
+  const [session, setSession] = useState(getSession);
+  const [loading, setLoading] = useState(true);
 
-  const saveTokens = (a, r) => {
-    if (a) {
-      localStorage.setItem(ACCESS_KEY, a);
-      setAccess(a);
-    }
-    if (r) {
-      localStorage.setItem(REFRESH_KEY, r);
-      setRefresh(r);
-    }
-  };
-  const clearAll = () => {
-    localStorage.removeItem(ACCESS_KEY);
-    localStorage.removeItem(REFRESH_KEY);
-    localStorage.removeItem(USER_KEY);
-    setAccess(null);
-    setRefresh(null);
-    setUser(null);
-  };
+  const { access, refresh, user } = session;
 
-  /* centralise la récupération de /api/auth/me/ et attache isAdmin */
-  const refreshMe = useCallback(
-    async (token = access) => {
-      if (!token) {
-        setUser(null);
-        localStorage.removeItem(USER_KEY);
-        return null;
-      }
-      try {
-        const res = await fetch(`${API_BASE}/api/auth/me/`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) {
-          // token invalide -> clear stored user (mais ne supprime pas automatiquement tokens ici)
-          setUser(null);
-          localStorage.removeItem(USER_KEY);
-          return null;
-        }
-        const me = await res.json();
-        me.isAdmin = computeIsAdminFromUser(me);
-        setUser(me);
-        localStorage.setItem(USER_KEY, JSON.stringify(me));
-        return me;
-      } catch (e) {
-        console.warn("refreshMe failed", e);
-        return null;
-      }
-    },
-    [access]
-  );
 
-  /* Refresh tokens via /api/auth/token/refresh/ */
-  async function refreshTokens() {
-    const r = localStorage.getItem(REFRESH_KEY) || refresh;
-    if (!r) return { ok: false, error: "no refresh token" };
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/token/refresh/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh: r }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.access) {
-        // clear if refresh failed
-        clearAll();
-        return { ok: false, error: json };
-      }
-      // save new tokens (refresh may or may not be rotated)
-      saveTokens(json.access, json.refresh || r);
-      // refresh user object
-      await refreshMe(json.access);
-      return { ok: true, data: json };
-    } catch (e) {
-      console.warn("refreshTokens error", e);
-      return { ok: false, error: e };
-    }
-  }
+  // ==============================
+  // Synchronisation de la session
+  // ==============================
 
-  /* fetch wrapper qui tente refresh automatique si 401 */
-  async function fetchWithAutoRefresh(url, opts = {}) {
-    const token = localStorage.getItem(ACCESS_KEY) || access;
-    opts.headers = { ...(opts.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  useEffect(() => {
+    const unsubscribe = subscribeSession(setSession);
 
-    let res = await fetch(url, opts);
-    if (res.status === 401) {
-      const r = await refreshTokens();
-      if (r.ok) {
-        const newToken = localStorage.getItem(ACCESS_KEY);
-        opts.headers.Authorization = `Bearer ${newToken}`;
-        res = await fetch(url, opts);
-      }
-    }
-    return res;
-  }
+    setSession(getSession());
 
-  /* ---------- AUTH ACTIONS ---------- */
-
-  // LOGIN : utilise le bon endpoint /api/auth/token/ (TokenObtainPairView)
-  const login = async (username, password) => {
-    setLoading(true);
-    try {
-      const data = await apiPost("/api/auth/token/", { username, password }, null);
-      const a = data?.access;
-      const r = data?.refresh;
-      if (!a) throw new Error("No access token returned from /api/auth/token/");
-      saveTokens(a, r);
-      // get user
-      await refreshMe(a);
-      setLoading(false);
-      return { ok: true };
-    } catch (err) {
-      setLoading(false);
-      // normalize error message
-      const msg = err?.message || (err?.detail ? JSON.stringify(err.detail) : String(err));
-      return { ok: false, error: msg };
-    }
-  };
-
-  // REGISTER (unchanged : backend register route must exist)
-  const register = async (username, password, email = "") => {
-    setLoading(true);
-    try {
-      const data = await apiPost("/api/auth/register/", { username, password, email }, null);
-      setLoading(false);
-      return { ok: true, data };
-    } catch (err) {
-      setLoading(false);
-      return { ok: false, error: err };
-    }
-  };
-
-  const logout = useCallback(() => {
-    // si tu veux appeler un endpoint backend pour logout/blacklist, tu peux ici
-    clearAll();
+    return unsubscribe;
   }, []);
 
-  // Au démarrage : si access présent mais user absent -> loadMe
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      if (access && !user && mounted) {
-        await refreshMe(access);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [access, user, refreshMe]);
 
-  const isAuthenticated = !!access;
-  const isAdmin = user ? computeIsAdminFromUser(user) : false;
+  // ==============================
+  // Actualisation du profil
+  // ==============================
+
+  const refreshMe = useCallback(async () => {
+    const currentRefresh = getRefreshToken();
+
+    try {
+      const token = await getValidAccessToken();
+
+      if (!token) return null;
+
+      const activeRefresh = getRefreshToken();
+
+      const data = await apiGet(
+        "/api/auth/me/",
+        token
+      );
+
+      // Évite d'enregistrer un profil après
+      // une déconnexion ou un changement de session.
+      if (
+        !getAccessToken() ||
+        getRefreshToken() !== activeRefresh
+      ) {
+        return null;
+      }
+
+      const updatedUser = {
+        ...data,
+        isAdmin: computeIsAdminFromUser(data),
+      };
+
+      saveUser(updatedUser);
+
+      return updatedUser;
+
+    } catch (error) {
+      if (
+        error.status === 401 &&
+        getRefreshToken() === currentRefresh
+      ) {
+        clearSession();
+      }
+
+      return null;
+    }
+  }, []);
+
+
+  // ==============================
+  // Initialisation de la session
+  // ==============================
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initialize() {
+      try {
+        if (
+          getAccessToken() ||
+          getRefreshToken()
+        ) {
+          await refreshMe();
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    initialize();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshMe]);
+
+
+  // ==============================
+  // Connexion
+  // ==============================
+
+  const login = useCallback(
+    async (identifier, password) => {
+      try {
+        const data = await apiPost(
+          "/api/auth/token/",
+          {
+            username: identifier.trim(),
+            password,
+          }
+        );
+
+        if (!data?.access || !data?.refresh) {
+          throw new Error(
+            "Réponse d'authentification invalide."
+          );
+        }
+
+        startSession(
+          data.access,
+          data.refresh
+        );
+
+        const profile = await refreshMe();
+
+        if (!profile) {
+          clearSession();
+
+          return {
+            ok: false,
+            error: "Impossible de récupérer le profil.",
+          };
+        }
+
+        return {
+          ok: true,
+          user: profile,
+        };
+
+      } catch (error) {
+  return {
+    ok: false,
+    error:
+      error.message ||
+      "Impossible de se connecter.",
+    errors: error.payload || null,
+    status: error.status || null,
+  };
+}
+    },
+    [refreshMe]
+  );
+
+
+  // ==============================
+  // Inscription
+  // ==============================
+
+  const register = useCallback(
+    async (username, password, email) => {
+      try {
+        const data = await apiPost(
+          "/api/auth/register/",
+          {
+            username: username.trim(),
+            password,
+            email: email.trim().toLowerCase(),
+          }
+        );
+
+        return {
+          ok: true,
+          data,
+        };
+
+      } catch (error) {
+  return {
+    ok: false,
+    error:
+      error.message ||
+      "Impossible de créer le compte.",
+    errors: error.payload || null,
+    status: error.status || null,
+  };
+}
+    },
+    []
+  );
+
+
+  // ==============================
+  // Déconnexion
+  // ==============================
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutSession();
+
+      return { ok: true };
+
+    } catch (error) {
+      return {
+        ok: false,
+        error: error.message,
+      };
+    }
+  }, []);
+
+
+  // ==============================
+  // Renouvellement des tokens
+  // ==============================
+
+  const refreshTokens = useCallback(async () => {
+    try {
+      return await refreshAccessToken();
+    } catch {
+      return null;
+    }
+  }, []);
+
+
+  // ==============================
+  // Compatibilité avec fetch()
+  // ==============================
+
+  const fetchWithAutoRefresh = useCallback(
+    async (url, options = {}) => {
+      const target = new URL(url, API_BASE);
+
+      if (
+        target.origin !== new URL(API_BASE).origin
+      ) {
+        throw new Error(
+          "Destination API non autorisée."
+        );
+      }
+
+      const token = await getValidAccessToken();
+      const headers = new Headers(options.headers);
+
+      if (token) {
+        headers.set(
+          "Authorization",
+          `Bearer ${token}`
+        );
+      } else {
+        headers.delete("Authorization");
+      }
+
+      let response = await fetch(target.href, {
+        ...options,
+        headers,
+      });
+
+      if (
+        response.status === 401 &&
+        getRefreshToken()
+      ) {
+        const currentAccess = getAccessToken();
+
+        const newToken =
+          currentAccess && currentAccess !== token
+            ? await getValidAccessToken()
+            : await refreshAccessToken();
+
+        if (newToken) {
+          headers.set(
+            "Authorization",
+            `Bearer ${newToken}`
+          );
+
+          response = await fetch(target.href, {
+            ...options,
+            headers,
+          });
+        }
+      }
+
+      return response;
+    },
+    []
+  );
+
+
+  // ==============================
+  // Mise à jour du profil
+  // ==============================
+
+  const setUser = useCallback((value) => {
+    const previousUser = getSession().user;
+
+    const nextUser =
+      typeof value === "function"
+        ? value(previousUser)
+        : value;
+
+    saveUser(nextUser);
+  }, []);
+
+
+  // ==============================
+  // États publics
+  // ==============================
+
+  const isAuthenticated = Boolean(
+    access && user
+  );
+
+  const isAdmin =
+    isAuthenticated &&
+    computeIsAdminFromUser(user);
+
 
   return (
     <AuthContext.Provider
@@ -219,8 +388,21 @@ export function AuthProvider({ children }) {
   );
 }
 
+
+// ==============================
+// Hook d'authentification
+// ==============================
+
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
-  return ctx;
+  const context = useContext(AuthContext);
+
+  if (!context) {
+    throw new Error(
+      "useAuth doit être utilisé dans AuthProvider."
+    );
+  }
+
+  return context;
 }
+
+export default useAuth;

@@ -7,19 +7,48 @@ User = get_user_model()
 
 
 class Survey(models.Model):
+
+    STATUS_DRAFT = "draft"
+    STATUS_PUBLISHED = "published"
+    STATUS_CLOSED = "closed"
+
+    STATUS_CHOICES = (
+        (STATUS_DRAFT, "Brouillon"),
+        (STATUS_PUBLISHED, "Publiée"),
+        (STATUS_CLOSED, "Clôturée"),
+    )
+
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True, null=True)
+
+    interviewer_name = models.CharField(
+    max_length=150,
+    blank=True,
+    default="",
+)
+
+    public_id = models.UUIDField(
+    default=uuid.uuid4,
+    unique=True,
+    editable=False,
+)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_DRAFT,
+    )
 
     image = CloudinaryField(
         "survey_image",
         blank=True,
-        null=True
+        null=True,
     )
 
     owner = models.ForeignKey(
-    User,
-    related_name='surveys',
-    on_delete=models.CASCADE
+        User,
+        related_name="surveys",
+        on_delete=models.CASCADE,
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -27,7 +56,6 @@ class Survey(models.Model):
 
     def __str__(self):
         return self.title
-
 
 class Question(models.Model):
     survey = models.ForeignKey(Survey, related_name='questions', on_delete=models.CASCADE)
@@ -82,6 +110,16 @@ class Respondent(models.Model):
     status = models.CharField(max_length=20, choices=SYNC_STATUS, default='draft')
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at_local = models.DateTimeField(
+    null=True,
+    blank=True
+)
+
+    last_synced_at = models.DateTimeField(
+    null=True,
+    blank=True
+)
 
     def __str__(self):
         return self.interviewer_name

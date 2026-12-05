@@ -8,8 +8,8 @@ from rest_framework.response import Response
 
 from django.db import transaction
 
-from .models import BillingAccount, PurchaseRecord, Transaction
-from .serializers import RegisterSerializer
+from .models import BillingAccount, PurchaseRecord
+from survey.models import Survey
 
 
 logger = logging.getLogger(__name__)
@@ -154,26 +154,103 @@ def history_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def consume_credits_view(request):
-    """Débite une action professionnelle avant son exécution côté client."""
-    payload = request.data or {}
+    payload = request.data
+
+    if not isinstance(payload, dict):
+        return Response(
+            {"ok": False, "error": "Données invalides."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     action = str(payload.get("action") or "")
     credits = USAGE_CREDIT_COSTS.get(action)
 
     if credits is None:
         return Response(
-            {"ok": False, "error": "action_not_available"},
+            {
+                "ok": False,
+                "error": "Cette action n'est pas disponible.",
+            },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    with transaction.atomic():
+    # Vérification de l'identifiant de l'enquête
+    try:
+        survey_id = int(str(payload.get("survey_id")))
+
+        if survey_id <= 0:
+            raise ValueError
+
+    except (TypeError, ValueError):
+        return Response(
+            {
+                "ok": False,
+                "error": "Identifiant d'enquête invalide.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Vérification du propriétaire
+    surveys = Survey.objects.all()
+    if not (
+        request.user.is_staff
+        or request.user.is_superuser
+    ):
+        surveys = surveys.filter(owner=request.user)
+
+    survey = surveys.filter(pk=survey_id).first()
+
+    if survey is None:
+        return Response(
+            {
+                "ok": False,
+                "error": "Enquête introuvable.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # Exports gratuits pendant le lancement pilote
+    if getattr(settings, "PILOT_MODE", False):
+
+        if request.user.pk != settings.PILOT_OWNER_ID:
+            return Response(
+                {
+                    "ok": False,
+                    "error": "Export indisponible pendant le pilote.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         account = get_account(request.user)
-        account = BillingAccount.objects.select_for_update().get(pk=account.pk)
+
+        return Response(
+            {
+                "ok": True,
+                "credits_used": 0,
+                "balance": account.get_balance(),
+                "pilot_mode": True,
+            }
+        )
+
+    # Facturation normale
+    with transaction.atomic():
+
+        account = get_account(request.user)
+
+        account = (
+            BillingAccount.objects
+            .select_for_update()
+            .get(pk=account.pk)
+        )
 
         if account.get_balance() < credits:
             return Response(
                 {
                     "ok": False,
-                    "error": "Crédits insuffisants pour effectuer cet export.",
+                    "error": (
+                        "Crédits insuffisants "
+                        "pour effectuer cet export."
+                    ),
                     "credits_required": credits,
                     "balance": account.get_balance(),
                 },
@@ -194,8 +271,8 @@ def consume_credits_view(request):
             provider="sanametrics-export",
             provider_data={
                 "action": action,
-                "survey_id": payload.get("survey_id"),
-                "source": payload.get("source", "application"),
+                "survey_id": survey.pk,
+                "source": "application",
             },
             status=PurchaseRecord.STATUS_COMPLETED,
         )
@@ -218,6 +295,14 @@ def purchase_view(request):
     Les crédits ne sont jamais ajoutés ici : ils seront ajoutés uniquement
     après validation du paiement par le prestataire choisi.
     """
+    if not getattr(settings, "PAYMENTS_ENABLED", False):
+        return Response(
+            {
+                "ok": False,
+                "error": "Les achats de crédits sont temporairement indisponibles.",
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     pack_id = (request.data or {}).get("pack_id")
     pack = next(
         (item for item in DEFAULT_CREDIT_PACKS if item["id"] == pack_id),
@@ -275,17 +360,3 @@ def webhook_view(request):
         status=status.HTTP_503_SERVICE_UNAVAILABLE,
     )
 
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def register(request):
-    serializer = RegisterSerializer(data=request.data)
-
-    if serializer.is_valid():
-        serializer.save()
-        return Response(
-            {"message": "Compte créé avec succès"},
-            status=status.HTTP_201_CREATED,
-        )
-
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

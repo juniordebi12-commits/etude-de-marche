@@ -348,117 +348,121 @@ if (validQuestions.length === 0) {
       question.question_type === "multiple";
 
   return (
-    <main className="min-h-screen bg-[#f8fafc] py-8 md:py-12">
-      <div className="container max-w-5xl">
-        <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+    <main className="min-h-screen bg-[var(--bg-page)] py-8 md:py-12">
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
+        <div className="mb-8 flex flex-col gap-5 rounded-2xl border border-slate-200 bg-[var(--card)] p-5 md:p-7 dark:border-slate-700 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <button
               type="button"
               onClick={() => nav(-1)}
-              className="mb-4 text-sm font-semibold text-slate-600 transition hover:text-blue-600"
+              className="mb-4 text-sm font-semibold text-[var(--muted)] transition hover:text-blue-600 dark:hover:text-blue-200"
             >
               ← Retour
             </button>
 
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
+            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-300">
               {editId ? "Modification" : "Nouvelle enquête"}
             </p>
 
-            <h1 className="mt-2 text-3xl font-extrabold text-slate-950 md:text-4xl">
+            <h1 className="mt-2 text-3xl font-extrabold text-[var(--text-default)] md:text-4xl">
               {editId ? "Modifier l’enquête" : "Créer votre enquête"}
             </h1>
 
-            <p className="mt-3 max-w-2xl text-slate-600">
+            <p className="mt-3 max-w-2xl text-[var(--muted)]">
               Ajoutez un titre, vos questions et une image de couverture si
               vous le souhaitez.
             </p>
           </div>
 
-          {!editId && (
-  <div className="flex flex-wrap gap-3">
-    <Link
-      to="/templates"
-      className="inline-flex w-fit rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
-    >
-      Utiliser un modèle prêt
-    </Link>
-
-    <Link
-      to="/ai-chat"
-      className="inline-flex w-fit rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-on-brand transition hover:bg-blue-700"
-    >
-      ✦ Générer avec l’IA
-    </Link>
-  </div>
-)}
         </div>
 
+        {!editId && (
+          <div className="mb-8 grid gap-4 sm:grid-cols-2">
+            <Link to="/templates" className="group flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 no-underline transition hover:border-blue-400 hover:shadow-md dark:border-slate-700 dark:bg-slate-800" style={{textDecoration: "none"}}>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
+                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M10 9v12"/></svg>
+              </span>
+              <div className="text-base font-bold text-slate-900 dark:text-slate-100">Partir d’un modèle</div>
+              <div className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">Gagnez du temps avec des questionnaires prêts à personnaliser.</div>
+              <span className="mt-auto text-sm font-semibold text-blue-700 dark:text-blue-300">Explorer les modèles <span aria-hidden="true">→</span></span>
+            </Link>
+            <Link to="/ai-chat" className="group flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900 p-5 no-underline transition hover:border-blue-400 hover:shadow-md" style={{textDecoration: "none"}}>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#C6F36B] text-slate-900">
+                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4M18 4h4"/></svg>
+              </span>
+              <div className="text-base font-bold text-white">Générer avec l’IA</div>
+              <div className="text-sm leading-relaxed text-slate-300">Décrivez votre besoin et obtenez un questionnaire adapté à vos objectifs.</div>
+              <span className="mt-auto text-sm font-semibold text-[#C6F36B]">Utiliser l’IA <span aria-hidden="true">→</span></span>
+            </Link>
+          </div>
+        )}
+
         {error && (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          <div className="mb-6 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm font-medium text-red-700 dark:text-red-300">
             {error}
           </div>
         )}
 
         {hasResponses && (
-          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">
+          <div className="mb-6 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm leading-6 text-amber-800 dark:text-amber-200">
             <strong>Questions verrouillées.</strong> Cette enquête possède déjà
             des réponses : les questions ne peuvent plus être modifiées afin de
             préserver les statistiques.
           </div>
         )}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
-          <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-5">
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--card)] p-5 shadow-sm md:p-7">
+          <div className="mb-6 flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-5">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="text-lg font-bold text-[var(--text-default)]">
                 Informations générales
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-[var(--muted)]">
                 Elles seront visibles par les participants.
               </p>
             </div>
 
-            <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
+            <span className="rounded-full bg-blue-50 dark:bg-blue-500/10 px-3 py-1 text-sm font-semibold text-blue-700 dark:text-blue-300">
               {questions.length} question{questions.length > 1 ? "s" : ""}
             </span>
           </div>
 
           <div className="grid gap-5">
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-800">
+              <label className="mb-2 block text-sm font-semibold text-[var(--text-default)]">
                 Titre de l’enquête <span className="text-red-500">*</span>
               </label>
               <input
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                className="w-full rounded-xl border border-[var(--input-border)] px-4 py-3 text-[var(--text-default)] outline-none transition placeholder:text-[var(--muted)] focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-500/20"
                 placeholder="Ex. Satisfaction clients 2026"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-800">
+              <label className="mb-2 block text-sm font-semibold text-[var(--text-default)]">
                 Description
               </label>
               <textarea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                className="w-full resize-y rounded-xl border border-[var(--input-border)] px-4 py-3 text-[var(--text-default)] outline-none transition placeholder:text-[var(--muted)] focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-500/20"
                 rows={3}
                 placeholder="Expliquez en quelques mots l’objectif de cette enquête."
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-800">
-                Image de couverture <span className="text-slate-400">(optionnelle)</span>
+              <label className="mb-2 block text-sm font-semibold text-[var(--text-default)]">
+                Image de couverture <span className="text-[var(--muted)]">(optionnelle)</span>
               </label>
 
               {imagePreview && (
                 <img
                   src={imagePreview}
                   alt="Prévisualisation de la couverture"
-                  className="mb-3 h-40 w-full rounded-xl border border-slate-200 object-cover md:w-80"
+                  className="mb-3 h-40 w-full rounded-xl border border-slate-200 dark:border-slate-700 object-cover md:w-80"
                 />
               )}
 
@@ -466,10 +470,10 @@ if (validQuestions.length === 0) {
                 type="file"
                 accept="image/*"
                 onChange={handleImageChange}
-                className="block w-full text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-blue-600 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-700"
+                className="block w-full text-sm text-[var(--muted)] file:mr-4 file:rounded-lg file:border-0 file:bg-blue-600 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-700"
               />
 
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-[var(--muted)]">
                 Formats recommandés : JPG ou PNG, dans une taille raisonnable.
               </p>
             </div>
@@ -479,8 +483,8 @@ if (validQuestions.length === 0) {
         <section className="mt-8">
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-xl font-bold text-slate-950">Questions</h2>
-              <p className="mt-1 text-sm text-slate-600">
+              <h2 className="text-xl font-bold text-[var(--text-default)]">Questions</h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">
                 Construisez votre questionnaire une question à la fois.
               </p>
             </div>
@@ -490,7 +494,7 @@ if (validQuestions.length === 0) {
                 type="button"
                 onClick={addQuestion}
                 disabled={loading}
-                className="w-fit rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-fit rounded-xl border border-blue-200 dark:border-blue-800 bg-[var(--card)] px-4 py-2.5 text-sm font-semibold text-blue-700 dark:text-blue-300 transition hover:bg-blue-50 dark:hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 + Ajouter une question
               </button>
@@ -501,18 +505,18 @@ if (validQuestions.length === 0) {
             {questions.map((question, questionIndex) => (
               <article
                 key={question.id ?? questionIndex}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6"
+                className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--card)] p-5 shadow-sm md:p-6"
               >
-                <div className="mb-5 flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mb-5 flex flex-col gap-3 border-b border-slate-200 dark:border-slate-700 pb-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-blue-700">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-500/10 text-sm font-bold text-blue-700 dark:text-blue-300">
                       {questionIndex + 1}
                     </span>
                     <div>
-                      <h3 className="font-bold text-slate-900">
+                      <h3 className="font-bold text-[var(--text-default)]">
                         Question {questionIndex + 1}
                       </h3>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[var(--muted)]">
                         Choisissez le type de réponse attendu.
                       </p>
                     </div>
@@ -522,7 +526,7 @@ if (validQuestions.length === 0) {
                     <button
                       type="button"
                       onClick={() => removeQuestion(questionIndex)}
-                      className="w-fit text-sm font-semibold text-red-600 transition hover:text-red-800"
+                      className="w-fit text-sm font-semibold text-red-600 dark:text-red-400 transition hover:text-red-800 dark:hover:text-red-300"
                     >
                       Supprimer
                     </button>
@@ -531,7 +535,7 @@ if (validQuestions.length === 0) {
 
                 <div className="grid gap-4">
                   <div>
-                    <label className="mb-2 block text-sm font-semibold text-slate-800">
+                    <label className="mb-2 block text-sm font-semibold text-[var(--text-default)]">
                       Question
                     </label>
                     <input
@@ -545,15 +549,15 @@ if (validQuestions.length === 0) {
                       }
                       className={`w-full rounded-xl border px-4 py-3 outline-none transition ${
                         hasResponses
-                          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
-                          : "border-slate-300 text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                          ? "cursor-not-allowed border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] text-[var(--muted)]"
+                          : "border-[var(--input-border)] text-[var(--text-default)] focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-500/20"
                       }`}
                       placeholder="Ex. Comment évaluez-vous notre service ?"
                     />
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-sm font-semibold text-slate-800">
+                    <label className="mb-2 block text-sm font-semibold text-[var(--text-default)]">
                       Type de réponse
                     </label>
                     <select
@@ -565,10 +569,10 @@ if (validQuestions.length === 0) {
                           question_type: event.target.value,
                         })
                       }
-                      className={`rounded-xl border px-4 py-3 outline-none transition ${
+                      className={`w-full rounded-xl border px-4 py-3 outline-none transition ${
                         hasResponses
-                          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
-                          : "border-slate-300 bg-white text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                          ? "cursor-not-allowed border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] text-[var(--muted)]"
+                          : "border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-default)] focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-500/20"
                       }`}
                     >
                       {QUESTION_TYPES.map((type) => (
@@ -580,13 +584,13 @@ if (validQuestions.length === 0) {
                   </div>
 
                   {isChoiceQuestion(question) && (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] p-4">
                       <div className="mb-3 flex items-center justify-between">
                         <div>
-                          <h4 className="text-sm font-bold text-slate-800">
+                          <h4 className="text-sm font-bold text-[var(--text-default)]">
                             Choix de réponse
                           </h4>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-xs text-[var(--muted)]">
                             Ajoutez les options proposées aux répondants.
                           </p>
                         </div>
@@ -598,7 +602,7 @@ if (validQuestions.length === 0) {
                             key={choice.id ?? choiceIndex}
                             className="flex items-center gap-2"
                           >
-                            <span className="text-sm text-slate-400">•</span>
+                            <span className="text-sm text-[var(--muted)]">•</span>
 
                             <input
                               value={choice.text}
@@ -611,10 +615,10 @@ if (validQuestions.length === 0) {
                                   event.target.value
                                 )
                               }
-                              className={`flex-1 rounded-lg border px-3 py-2.5 text-sm outline-none ${
+                              className={`min-w-0 flex-1 rounded-lg border px-3 py-2.5 text-sm outline-none ${
                                 hasResponses
-                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
-                                  : "border-slate-300 bg-white text-slate-900 focus:border-blue-500"
+                                  ? "cursor-not-allowed border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] text-[var(--muted)]"
+                                  : "border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-default)] focus:border-blue-500"
                               }`}
                               placeholder={`Choix ${choiceIndex + 1}`}
                             />
@@ -625,7 +629,7 @@ if (validQuestions.length === 0) {
                                 onClick={() =>
                                   removeChoice(questionIndex, choiceIndex)
                                 }
-                                className="rounded-lg px-2 py-1 text-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                                className="rounded-lg px-2 py-1 text-lg text-[var(--muted)] transition hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-300"
                                 aria-label={`Supprimer le choix ${choiceIndex + 1}`}
                               >
                                 ×
@@ -639,7 +643,7 @@ if (validQuestions.length === 0) {
                         <button
                           type="button"
                           onClick={() => addChoice(questionIndex)}
-                          className="mt-4 text-sm font-semibold text-blue-600 transition hover:text-blue-800"
+                          className="mt-4 text-sm font-semibold text-blue-600 dark:text-blue-300 transition hover:text-blue-800 dark:hover:text-blue-200"
                         >
                           + Ajouter un choix
                         </button>
@@ -652,9 +656,9 @@ if (validQuestions.length === 0) {
           </div>
         </section>
 
-        <div className="sticky bottom-0 mt-8 border-t border-slate-200 bg-[#f8fafc]/95 py-5 backdrop-blur">
+        <div className="sticky bottom-0 z-20 mt-8 border-t border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] py-5 backdrop-blur">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-[var(--muted)]">
               {hasResponses
                 ? "Les questions sont verrouillées car des réponses existent déjà."
                 : "Vous pourrez modifier l’enquête plus tard, tant qu’elle ne contient pas de réponse."}
@@ -665,7 +669,7 @@ if (validQuestions.length === 0) {
                 type="button"
                 onClick={() => nav(-1)}
                 disabled={loading}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                className="rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-3 text-sm font-semibold text-[var(--text-default)] transition hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-60"
               >
                 Annuler
               </button>
@@ -674,7 +678,7 @@ if (validQuestions.length === 0) {
                 type="button"
                 onClick={handleSave}
                 disabled={loading}
-                className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-on-brand transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white text-on-brand transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading
                   ? "Enregistrement..."

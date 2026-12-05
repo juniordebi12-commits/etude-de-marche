@@ -1,6 +1,7 @@
 # survey/api_views.py
 import json
 import logging
+from django.db import IntegrityError
 
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import api_view, permission_classes, action
@@ -17,6 +18,8 @@ from django.contrib.auth import get_user_model
 from .models import Survey, Response as SurveyResponse, Respondent, Question, Choice
 from .serializers import (
     SurveySerializer,
+    PublicSurveySerializer,
+    PublishSurveySerializer,
     ResponseSerializer,
     RespondentSerializer,
     RespondentSyncSerializer,
@@ -38,26 +41,36 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
 class SurveyViewSet(viewsets.ModelViewSet):
     queryset = Survey.objects.all().prefetch_related("questions__choices")
     serializer_class = SurveySerializer
-    permission_classes = [IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]
+    permission_classes = [IsAuthenticated, IsOwnerOrReadOnly]
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ["owner"]
 
     # allow JSON + multipart (for image upload)
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
+    
     def get_queryset(self):
         user = self.request.user
 
-    # Admin : voit tout
-        if user.is_authenticated and (user.is_staff or user.is_superuser):
-            return Survey.objects.all()
+        qs = Survey.objects.all().prefetch_related(
+            "questions__choices"
+        )
 
-    # Utilisateur normal : voit SEULEMENT ses enquêtes
+        # Administrateur : toutes les enquêtes.
+        if user.is_authenticated and (
+            user.is_staff or user.is_superuser
+        ):
+            return qs
+
+        # Utilisateur connecté : ses propres enquêtes.
         if user.is_authenticated:
-            return Survey.objects.filter(owner=user)
+            return qs.filter(owner=user)
 
-    # Public : rien
-        return Survey.objects.all()
+        # Visiteur : accès individuel au questionnaire.
+
+        # Aucun accès public à la liste des enquêtes.
+        return qs.none()
+
 
     def get_serializer(self, *args, **kwargs):
         """
@@ -95,11 +108,61 @@ class SurveyViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
 
-    @action(detail=True, methods=["get"], permission_classes=[IsAuthenticatedOrReadOnly])
+    @transaction.atomic
+    def perform_update(self, serializer):
+        locked = Survey.objects.select_for_update().get(pk=serializer.instance.pk)
+        serializer.instance = locked
+        serializer.save()
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def publish(self, request, pk=None):
+        survey = Survey.objects.select_for_update().get(pk=self.get_object().pk)
+        if survey.status == Survey.STATUS_CLOSED:
+            return Response({"detail": "Enquête clôturée."}, status=409)
+        if survey.status == Survey.STATUS_PUBLISHED:
+            return Response(self.get_serializer(survey).data)
+        if not survey.questions.exists():
+            return Response({"detail": "Ajoutez au moins une question."}, status=400)
+        publication = PublishSurveySerializer(data=request.data)
+        publication.is_valid(raise_exception=True)
+        survey.interviewer_name = (
+            publication.validated_data.get("interviewer_name", "")
+            or survey.interviewer_name
+            or survey.owner.username
+        )
+        survey.status = Survey.STATUS_PUBLISHED
+        survey.save(update_fields=["interviewer_name", "status", "updated_at"])
+        return Response(self.get_serializer(survey).data)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def close(self, request, pk=None):
+        survey = Survey.objects.select_for_update().get(pk=self.get_object().pk)
+        if survey.status == Survey.STATUS_DRAFT:
+            return Response({"detail": "Enquête non publiée."}, status=409)
+        survey.status = Survey.STATUS_CLOSED
+        survey.save(update_fields=["status", "updated_at"])
+        return Response(self.get_serializer(survey).data)
+
+    @action(detail=True, methods=["get"], permission_classes=[IsAuthenticated])
     def summary(self, request, pk=None):
         survey = self.get_object()
         serializer = self.get_serializer(survey)
         return Response(serializer.data)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def public_survey(request, public_id):
+    survey = Survey.objects.filter(
+        public_id=public_id, status=Survey.STATUS_PUBLISHED
+    ).prefetch_related("questions__choices").first()
+    if survey is None:
+        return Response({"detail": "Enquête indisponible."}, status=404)
+    response = Response(PublicSurveySerializer(survey, context={"request": request}).data)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 class RespondentViewSet(viewsets.ModelViewSet):
@@ -108,8 +171,9 @@ class RespondentViewSet(viewsets.ModelViewSet):
     Un utilisateur normal ne voit que les répondants de ses propres enquêtes.
     """
 
+    http_method_names = ["get", "delete", "head", "options"]
     serializer_class = RespondentSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ["survey"]
 
@@ -126,117 +190,46 @@ class RespondentViewSet(viewsets.ModelViewSet):
 
         return queryset.none()
 
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
-        instance = self.get_object()
-        instance.answers.all().delete()
-
         return super().destroy(request, *args, **kwargs)
 
 
 class ResponseViewSet(viewsets.ModelViewSet):
     """
-    CRUD for Response.
-    Supports:
-      - GET /api/responses/?survey=<id>
-      - POST /api/responses/ (single)
-      - POST /api/responses/bulk/ (bulk create)
+    Lecture et suppression privées. Collecte via mobile/sync uniquement.
     """
     queryset = SurveyResponse.objects.select_related("respondent", "question").prefetch_related(
         "selected_choices"
     )
+    http_method_names = ["get", "delete", "head", "options"]
     serializer_class = ResponseSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ["respondent", "question"]
 
+    
     def get_queryset(self):
         qs = super().get_queryset()
         user = self.request.user
 
-        # ADMIN = TOUT VOIR
-        if user.is_authenticated and (user.is_staff or user.is_superuser):
-            pass  # aucun filtre
+        # Aucun accès anonyme aux réponses.
+        if not user.is_authenticated:
+            return qs.none()
 
-        # USER NORMAL = seulement ses enquêtes
-        elif user.is_authenticated:
-            qs = qs.filter(question__survey__owner=user)
-
-        # filtre optionnel par survey
-        survey_id = self.request.query_params.get("survey")
-        if survey_id:
-            qs = qs.filter(question__survey__id=survey_id)
-
-        return qs
-
-
-    def perform_create(self, serializer):
-        """
-        Accept payload formats:
-         - respondent_id (existing PK)
-         - respondent (object) -> create Respondent (we ensure survey if possible)
-         - respondent_data (write-only) handled by serializer via source="respondent"
-        """
-        with transaction.atomic():
-            data = getattr(self, "request").data or {}
-
-            # legacy: nested 'respondent' dict
-            if isinstance(data.get("respondent"), dict):
-                resp_data = data.get("respondent") or {}
-                qid = data.get("question")
-                survey_ref = None
-                if qid:
-                    try:
-                        question = Question.objects.select_related("survey").get(pk=qid)
-                        survey_ref = question.survey
-                    except Question.DoesNotExist:
-                        survey_ref = None
-
-                respondent_obj = Respondent.objects.create(
-                    survey=survey_ref,
-                    interviewer_name=resp_data.get("interviewer_name") or resp_data.get("name") or "",
-                    participant_name=resp_data.get("participant_name", "") or "",
-                    created_by=survey_ref.owner if survey_ref else None
-                )
-                serializer.save(respondent=respondent_obj)
-                return
-
-            # default: serializer handles respondent_id / respondent_data
-            question = serializer.validated_data.get("question")
-            survey_owner = question.survey.owner if question and question.survey else None
-
-            serializer.save(created_by=survey_owner)        
-            return
-
-    @action(detail=False, methods=["post"], permission_classes=[IsAuthenticatedOrReadOnly])
-    def bulk(self, request):
-        payload = request.data or {}
-        items = payload.get("responses") or payload.get("data") or []
-        if not isinstance(items, list) or len(items) == 0:
-            return Response(
-                {"detail": "expected 'responses' list in body."},
-                status=status.HTTP_400_BAD_REQUEST,
+        # Isolation des données par propriétaire.
+        if not (user.is_staff or user.is_superuser):
+            qs = qs.filter(
+                question__survey__owner=user,
+                respondent__survey__owner=user,
             )
 
-        created = []
-        errors = []
-        with transaction.atomic():
-            for idx, item in enumerate(items):
-                ser = self.get_serializer(data=item)
-                if not ser.is_valid():
-                    errors.append({"index": idx, "errors": ser.errors})
-                    break
-                try:
-                    instance = ser.save()
-                    created.append(self.get_serializer(instance).data)
-                except Exception as e:
-                    errors.append({"index": idx, "exception": str(e)})
-                    break
+        survey_id = self.request.query_params.get("survey")
 
-            if errors:
-                transaction.set_rollback(True)
-                return Response({"created": created, "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+        if survey_id:
+            qs = qs.filter(question__survey_id=survey_id)
 
-        return Response({"created": created}, status=status.HTTP_201_CREATED)
+        return qs
 
 
 # ---------- utilitaire detection admin ----------
@@ -321,7 +314,8 @@ def dashboard_summary(request):
 
     respondents_qs = Respondent.objects.filter(survey_id__in=survey_ids)
     responses_qs = SurveyResponse.objects.filter(
-        question__survey_id__in=survey_ids
+        question__survey_id__in=survey_ids,
+        respondent__survey_id__in=survey_ids,
     )
 
     if interviewer_name:
@@ -494,100 +488,153 @@ def dashboard_summary(request):
     )
 
 
-# -------------------------------------------------
-# Endpoint for mobile/offline sync
-# -------------------------------------------------
+
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
 def mobile_sync_respondent(request):
-    """
-    Reçoit une interview complète. 
-    Le nom de l'interviewer est automatiquement forcé avec le nom du propriétaire de l'enquête.
-    """
-    ser = RespondentSyncSerializer(data=request.data)
-    if not ser.is_valid():
-        return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    data = ser.validated_data
-    client_uuid = data["client_uuid"]
-    survey_id = data["survey_id"]
-    participant_name = data.get("participant_name", "")
-    updated_at_local = data["updated_at_local"]
-    answers_payload = data["answers"]
 
     try:
-        # On récupère l'enquête pour accéder à son propriétaire (owner)
-        survey = Survey.objects.select_related('owner').get(id=survey_id)
-    except Survey.DoesNotExist:
-        return Response({"survey_id": ["Survey introuvable."]}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
 
-    # --- LOGIQUE D'IDENTIFICATION AUTOMATIQUE ---
-    # On utilise le username du créateur du lien comme nom de collecteur
-    auto_interviewer_name = survey.owner.username if survey.owner else "Anonyme"
+            ser = RespondentSyncSerializer(data=request.data)
 
-    with transaction.atomic():
-        try:
-            # On cherche si ce répondant existe déjà (cas de mise à jour/synchro multiple)
-            respondent = Respondent.objects.select_for_update().get(client_uuid=client_uuid, survey=survey)
+            if not ser.is_valid():
+                return Response(
+                    ser.errors,
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
-            if respondent.updated_at_local and respondent.updated_at_local >= updated_at_local:
+            data = ser.validated_data
+
+            client_uuid = data["client_uuid"]
+            survey_id = data["survey_id"]
+            updated_at_local = data["updated_at_local"]
+            participant_name = data.get("participant_name", "")
+            answers_payload = data["answers"]
+
+            survey = Survey.objects.select_for_update().filter(id=survey_id).first()
+
+            if survey is None:
                 return Response(
                     {
-                        "detail": "Version plus récente déjà présente sur le serveur.",
-                        "respondent_id": respondent.id,
-                        "client_uuid": str(respondent.client_uuid),
+                        "code": "SURVEY_NOT_FOUND",
+                        "detail": "Enquête introuvable."
                     },
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            auto_interviewer_name = (
+                survey.interviewer_name or survey.owner.username
+            )
+
+            respondent, created = (
+                Respondent.objects
+                .select_for_update()
+                .get_or_create(
+                    client_uuid=client_uuid,
+                    defaults={
+                        "survey": survey,
+                        "interviewer_name": auto_interviewer_name,
+                        "participant_name": participant_name,
+                        "created_by": survey.owner,
+                        "status": "synced",
+                        "updated_at_local": updated_at_local,
+                        "last_synced_at": timezone.now(),
+                    }
+                )
+            )
+
+            # Empêcher la réutilisation d'un UUID
+            # dans une autre enquête.
+            if respondent.survey_id != survey.id:
+                return Response(
+                    {
+                        "code": "UUID_CONFLICT",
+                        "detail": "Identifiant déjà utilisé."
+                    },
+                    status=status.HTTP_409_CONFLICT
+                )
+
+            if not created:
+                return Response(
+                    {"detail": "Interview déjà enregistrée.",
+                     "code": "ALREADY_SYNCED",
+                     "client_uuid": str(client_uuid),
+                     "interviewer_assigned": respondent.interviewer_name},
                     status=status.HTTP_200_OK,
                 )
 
-            # Mise à jour de l'existant
-            respondent.interviewer_name = auto_interviewer_name
-            respondent.participant_name = participant_name
-            respondent.status = "synced"
-            respondent.save()
+            # Chargement groupé des questions.
+            questions = {
+                q.id: q
+                for q in Question.objects.filter(
+                    survey=survey
+                ).prefetch_related("choices")
+            }
 
-            # Nettoyage des anciennes réponses pour ré-écriture
-            SurveyResponse.objects.filter(respondent=respondent).delete()
+            for ans in answers_payload:
 
-        except Respondent.DoesNotExist:
-            # Création du nouveau répondant avec le nom forcé
-            respondent = Respondent.objects.create(
-                survey=survey,
-                interviewer_name=auto_interviewer_name,
-                participant_name=participant_name,
-                client_uuid=client_uuid,
-                status="synced",
-                created_by=survey.owner  # On lie techniquement la réponse au compte du proprio
-            )
+                question = questions.get(ans["question_id"])
 
-        # Création des réponses associées
-        for ans in answers_payload:
-            qid = ans.get("question_id")
-            answer_text = ans.get("answer_text", "") or ""
-            selected_choices_ids = ans.get("selected_choices", []) or []
+                if question is None:
+                    transaction.set_rollback(True)
 
-            try:
-                question = Question.objects.get(id=qid, survey=survey)
+                    return Response(
+                        {
+                            "code": "INVALID_QUESTION",
+                            "detail": "Une question n'existe plus."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                selected_ids = ans.get("selected_choices", [])
+
+                choices = [
+                    choice
+                    for choice in question.choices.all()
+                    if choice.id in selected_ids
+                ]
+
+                if len(choices) != len(selected_ids):
+                    transaction.set_rollback(True)
+
+                    return Response(
+                        {
+                            "code": "INVALID_CHOICES",
+                            "detail": "Certains choix sont invalides."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
                 answer_obj = SurveyResponse.objects.create(
                     respondent=respondent,
                     question=question,
-                    answer_text=answer_text,
-                    created_by=survey.owner
+                    answer_text=ans.get("answer_text", "") or "",
+                    created_by=survey.owner,
                 )
 
-                if selected_choices_ids:
-                    choices = Choice.objects.filter(id__in=selected_choices_ids, question=question)
+                if choices:
                     answer_obj.selected_choices.set(choices)
-            except Question.DoesNotExist:
-                logger.warning("mobile_sync: question %s non trouvée pour l'enquête %s", qid, survey_id)
-                continue
 
-    return Response(
-        {
-            "detail": "Synchro réussie",
-            "respondent_id": respondent.id,
-            "client_uuid": str(respondent.client_uuid),
-            "interviewer_assigned": auto_interviewer_name
-        },
-        status=status.HTTP_200_OK,
-    )
+            return Response(
+                {
+                    "detail": "Synchronisation réussie.",
+                    "code": "SYNC_SUCCESS",
+                    "respondent_id": respondent.id,
+                    "client_uuid": str(respondent.client_uuid),
+                    "interviewer_assigned": auto_interviewer_name,
+                    "created": created,
+                },
+                status=status.HTTP_200_OK
+            )
+
+    except IntegrityError:
+        logger.exception("Conflit pendant la synchronisation")
+
+        return Response(
+            {
+                "code": "SYNC_CONFLICT",
+                "detail": "Conflit de synchronisation. Réessayez."
+            },
+            status=status.HTTP_409_CONFLICT
+        )

@@ -23,9 +23,9 @@ function safeFilename(value) {
 }
 
 const importanceStyles = {
-  high: "border-rose-500/40 bg-rose-500/10 text-rose-100",
-  medium: "border-amber-400/40 bg-amber-400/10 text-amber-100",
-  low: "border-cyan-400/40 bg-cyan-400/10 text-cyan-100",
+  high: "border-rose-200 dark:border-rose-900/60 bg-[var(--card)]",
+  medium: "border-amber-200 dark:border-amber-900/60 bg-[var(--card)]",
+  low: "border-[var(--input-border)] bg-[var(--card)]",
 };
 
 const importanceLabels = {
@@ -252,7 +252,7 @@ setAnalysisHistory((previous) => [
     if (!(await prepareAnalysisExport("pdf"))) return;
 
     const surveyTitle =
-      analysis.survey?.title || selectedSurvey?.title || "Analyse SanaMetrics";
+      analysis.survey?.title || selectedSurvey?.title || "Analyse SanaMetric";
     const pdf = new jsPDF({ unit: "pt", format: "a4" });
 
     const margin = 44;
@@ -305,7 +305,7 @@ setAnalysisHistory((previous) => [
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(22);
     pdf.setTextColor(255, 255, 255);
-    pdf.text("SanaMetrics", margin, 54);
+    pdf.text("SanaMetric", margin, 54);
     pdf.setFontSize(14);
     pdf.text("Rapport d’analyse assistée par IA", margin, 80);
     pdf.setFont("helvetica", "normal");
@@ -366,12 +366,12 @@ setAnalysisHistory((previous) => [
     if (!(await prepareAnalysisExport("excel"))) return;
 
     const surveyTitle =
-      analysis.survey?.title || selectedSurvey?.title || "Analyse SanaMetrics";
+      analysis.survey?.title || selectedSurvey?.title || "Analyse SanaMetric";
 
     const workbook = XLSX.utils.book_new();
 
     const summaryRows = [
-      ["Rapport SanaMetrics", "Analyse assistée par IA"],
+      ["Rapport SanaMetric", "Analyse assistée par IA"],
       ["Enquête", surveyTitle],
       ["Date de génération", new Date().toLocaleString("fr-FR")],
       ["Répondants analysés", analysis.summary?.respondent_count || 0],
@@ -445,19 +445,19 @@ setAnalysisHistory((previous) => [
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <section className="border-b border-slate-800">
-        <div className="container py-12 md:py-16">
+    <main className="min-h-screen bg-[var(--bg-page)] text-[var(--text-default)]">
+      <section className="border-b border-[var(--input-border)]">
+        <div className="container py-7 md:py-9">
           <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700 dark:text-blue-300">
               Analyse des enquêtes
             </p>
 
-            <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-white md:text-5xl">
-              Transformez vos réponses en décisions claires.
+            <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--text-default)] md:text-4xl">
+              Analyse assistée par IA
             </h1>
 
-            <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
+            <p className="mt-4 max-w-2xl text-base leading-7 text-[var(--muted)]">
               Choisissez une enquête, consultez ses résultats et obtenez une
               synthèse assistée par l’intelligence artificielle.
             </p>
@@ -465,16 +465,16 @@ setAnalysisHistory((previous) => [
         </div>
       </section>
 
-      <section className="container py-10 md:py-14">
+      <section className="container py-6 md:py-8">
         {!isAuthenticated && (
           <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5">
-            <h2 className="font-bold text-amber-100">Connexion requise</h2>
-            <p className="mt-2 text-sm text-amber-50/80">
+            <h2 className="font-bold text-amber-800 dark:text-amber-200">Connexion requise</h2>
+            <p className="mt-2 text-sm text-amber-800 dark:text-amber-200">
               Connectez-vous pour accéder à vos enquêtes et à leurs analyses.
             </p>
             <Link
               to="/login"
-              className="mt-4 inline-flex rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-300"
+              className="mt-4 inline-flex rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold !text-white transition hover:bg-blue-700"
             >
               Se connecter
             </Link>
@@ -484,49 +484,49 @@ setAnalysisHistory((previous) => [
         {isAuthenticated && (
           <>
             <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-              <section className="rounded-3xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl md:p-7">
+              <section className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-5 shadow-sm md:p-7">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
                       Étape 1
                     </p>
-                    <h2 className="mt-2 text-xl font-bold text-white">
+                    <h2 className="mt-2 text-xl font-bold text-[var(--text-default)]">
                       Choisissez une enquête
                     </h2>
-                    <p className="mt-2 text-sm leading-6 text-slate-400">
+                    <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
                       Sélectionnez l’enquête dont vous souhaitez comprendre les
                       résultats.
                     </p>
                   </div>
 
-                  <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-medium text-slate-300">
+                  <span className="rounded-full bg-[var(--bg-page)] px-3 py-1 text-xs font-medium text-[var(--muted)]">
                     {surveys.length} enquête{surveys.length > 1 ? "s" : ""}
                   </span>
                 </div>
 
                 {loading && (
-                  <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/50 p-5 text-sm text-slate-400">
+                  <div className="mt-6 rounded-2xl border border-[var(--input-border)] bg-[var(--bg-page)] p-5 text-sm text-[var(--muted)]">
                     Chargement de vos enquêtes…
                   </div>
                 )}
 
                 {error && !loading && (
-                  <div className="mt-6 rounded-2xl border border-red-500/40 bg-red-500/10 p-5 text-sm text-red-100">
+                  <div className="mt-6 rounded-2xl border border-red-500/40 bg-red-500/10 p-5 text-sm text-red-700 dark:text-red-300">
                     {error}
                   </div>
                 )}
 
                 {!loading && !error && surveys.length === 0 && (
-                  <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/50 p-5">
-                    <h3 className="font-semibold text-white">
+                  <div className="mt-6 rounded-2xl border border-[var(--input-border)] bg-[var(--bg-page)] p-5">
+                    <h3 className="font-semibold text-[var(--text-default)]">
                       Aucune enquête disponible
                     </h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-400">
+                    <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
                       Créez votre première enquête avant de lancer une analyse.
                     </p>
                     <Link
                       to="/editor"
-                      className="mt-4 inline-flex rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-500"
+                      className="mt-4 inline-flex rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold !text-white transition hover:bg-blue-500"
                     >
                       Créer une enquête
                     </Link>
@@ -534,7 +534,7 @@ setAnalysisHistory((previous) => [
                 )}
 
                 {!loading && surveys.length > 0 && (
-                  <div className="mt-6 space-y-3">
+                  <div className="mt-6 max-h-[420px] overflow-y-auto space-y-3 pr-1">
                     {surveys.map((survey) => {
                       const isSelected =
                         String(survey.id) === String(selectedSurveyId);
@@ -544,27 +544,29 @@ setAnalysisHistory((previous) => [
                           key={survey.id}
                           type="button"
                           onClick={() => selectSurvey(survey.id)}
+                          disabled={isAnalyzing}
+                          aria-pressed={isSelected}
                           className={`w-full rounded-2xl border p-4 text-left transition ${
                             isSelected
                               ? "border-blue-500 bg-blue-500/10"
-                              : "border-slate-800 bg-slate-950/40 hover:border-slate-600"
+                              : "border-[var(--input-border)] bg-[var(--bg-page)] hover:border-blue-500"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-4">
                             <div>
-                              <p className="font-semibold text-white">
+                              <p className="font-semibold text-[var(--text-default)]">
                                 {survey.title || `Enquête #${survey.id}`}
                               </p>
 
                               {survey.description && (
-                                <p className="mt-1 line-clamp-2 text-sm leading-6 text-slate-400">
+                                <p className="mt-1 line-clamp-2 text-sm leading-6 text-[var(--muted)]">
                                   {survey.description}
                                 </p>
                               )}
                             </div>
 
                             {isSelected && (
-                              <span className="shrink-0 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white">
+                              <span className="shrink-0 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold !text-white">
                                 Sélectionnée
                               </span>
                             )}
@@ -576,38 +578,38 @@ setAnalysisHistory((previous) => [
                 )}
               </section>
 
-              <aside className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl md:p-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+              <aside className="rounded-3xl border border-slate-800 bg-[#111827] p-6 shadow-sm md:p-8">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6F36B]">
                   Étape 2
                 </p>
 
-                <h2 className="mt-2 text-2xl font-extrabold text-white">
+                <h2 className="mt-2 text-2xl font-extrabold !text-white">
                   {selectedSurvey
                     ? selectedSurvey.title || `Enquête #${selectedSurvey.id}`
                     : "Sélectionnez une enquête"}
                 </h2>
 
-                <p className="mt-3 text-sm leading-6 text-slate-400">
+                <p className="mt-3 text-sm leading-6 text-slate-300">
                   {selectedSurvey?.description ||
                     "Les graphiques et résultats de cette enquête seront utilisés pour produire l’analyse."}
                 </p>
 
-                <div className="mt-7 space-y-4 rounded-2xl border border-slate-800 bg-slate-950/50 p-5">
+                <div className="mt-7 space-y-4 rounded-2xl border border-slate-800 bg-[#0F172A] p-5">
                   <div>
-                    <p className="font-semibold text-cyan-300">
+                    <p className="font-semibold text-blue-300">
                       Analyse détaillée
                     </p>
-                    <p className="mt-1 text-sm leading-6 text-slate-400">
+                    <p className="mt-1 text-sm leading-6 text-slate-300">
                       Consultez les graphiques, répartitions et réponses par
                       question.
                     </p>
                   </div>
 
                   <div className="border-t border-slate-800 pt-4">
-                    <p className="font-semibold text-cyan-300">
+                    <p className="font-semibold text-blue-300">
                       Analyse assistée par IA
                     </p>
-                    <p className="mt-1 text-sm leading-6 text-slate-400">
+                    <p className="mt-1 text-sm leading-6 text-slate-300">
                       Une synthèse, des constats et recommandations sont générés
                       à partir de statistiques anonymisées.
                     </p>
@@ -624,7 +626,7 @@ setAnalysisHistory((previous) => [
                   type="button"
                   onClick={launchAiAnalysis}
                   disabled={!selectedSurvey || isAnalyzing}
-                  className="mt-7 w-full rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-7 w-full rounded-xl bg-[#C6F36B] px-5 py-3 text-sm font-bold !text-[#111827] transition hover:bg-[#B4E65A] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isAnalyzing
                     ? "Analyse en cours…"
@@ -642,7 +644,7 @@ setAnalysisHistory((previous) => [
                 <div className="mt-4">
   <Link
     to="/ai-chat"
-    className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-slate-700 hover:text-cyan-100"
+    className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold !text-blue-200 transition hover:bg-slate-700 hover:!text-white"
   >
     <span>✦</span>
     Nouvelle enquête avec l’IA
@@ -651,30 +653,30 @@ setAnalysisHistory((previous) => [
               </aside>
             </div>
 
-            <section className="mt-8 rounded-3xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl md:p-7">
-  <div className="flex flex-col gap-2 border-b border-slate-800 pb-5">
-    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">
+            <section className="mt-8 rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-5 shadow-sm md:p-7">
+  <div className="flex flex-col gap-2 border-b border-[var(--input-border)] pb-5">
+    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
       Historique
     </p>
 
-    <h2 className="text-xl font-extrabold text-white">
+    <h2 className="text-xl font-extrabold text-[var(--text-default)]">
       Analyses précédentes
     </h2>
 
-    <p className="text-sm leading-6 text-slate-400">
+    <p className="text-sm leading-6 text-[var(--muted)]">
       Retrouvez les analyses déjà générées pour cette enquête, sans utiliser
       de nouveaux crédits.
     </p>
   </div>
 
   {historyLoading && (
-    <p className="mt-5 text-sm text-slate-400">
+    <p className="mt-5 text-sm text-[var(--muted)]">
       Chargement de l’historique…
     </p>
   )}
 
   {!historyLoading && analysisHistory.length === 0 && (
-    <p className="mt-5 text-sm text-slate-400">
+    <p className="mt-5 text-sm text-[var(--muted)]">
       Aucune analyse sauvegardée pour cette enquête.
     </p>
   )}
@@ -686,19 +688,20 @@ setAnalysisHistory((previous) => [
           key={item.id}
           type="button"
           onClick={() => openSavedAnalysis(item)}
-          className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4 text-left transition hover:border-cyan-400/60 hover:bg-slate-800"
+          disabled={isAnalyzing}
+          className="rounded-2xl border border-[var(--input-border)] bg-[var(--bg-page)] p-4 text-left transition hover:border-blue-500 hover:bg-[var(--bg-page)]"
         >
-          <p className="text-xs font-semibold uppercase tracking-wide text-cyan-300">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
             Analyse du{" "}
             {new Date(item.created_at).toLocaleDateString("fr-FR")}
           </p>
 
-          <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-300">
+          <p className="mt-2 line-clamp-3 text-sm leading-6 text-[var(--muted)]">
             {item.analysis?.executive_summary ||
               "Synthèse enregistrée. Cliquez pour la consulter."}
           </p>
 
-          <p className="mt-3 text-xs font-semibold text-blue-300">
+          <p className="mt-3 text-xs font-semibold text-blue-700 dark:text-blue-300">
             Ouvrir l’analyse →
           </p>
         </button>
@@ -708,13 +711,13 @@ setAnalysisHistory((previous) => [
 </section>
 
             {analysis && (
-              <section className="mt-8 rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl md:p-8">
-                <div className="flex flex-col gap-4 border-b border-slate-800 pb-6 lg:flex-row lg:items-start lg:justify-between">
+              <section className="mt-8 rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6 shadow-sm md:p-8">
+                <div className="flex flex-col gap-4 border-b border-[var(--input-border)] pb-6 lg:flex-row lg:items-start lg:justify-between">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
                       Résultat de l’analyse IA
                     </p>
-                    <h2 className="mt-2 text-2xl font-extrabold text-white">
+                    <h2 className="mt-2 text-2xl font-extrabold text-[var(--text-default)]">
                       {analysis.survey?.title || selectedSurvey?.title}
                     </h2>
                   </div>
@@ -723,7 +726,7 @@ setAnalysisHistory((previous) => [
                     <button
                       type="button"
                       onClick={downloadAnalysisExcel}
-                      className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500"
+                      className="rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-2.5 text-sm font-semibold text-[var(--text-default)] transition hover:bg-[var(--bg-page)]"
                     >
                       Télécharger Excel · 5 crédits
                     </button>
@@ -731,14 +734,14 @@ setAnalysisHistory((previous) => [
                     <button
                       type="button"
                       onClick={downloadAnalysisPdf}
-                      className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-rose-500"
+                      className="rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-2.5 text-sm font-semibold text-[var(--text-default)] transition hover:bg-[var(--bg-page)]"
                     >
                       Télécharger PDF · 5 crédits
                     </button>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-400">
+                <div className="mt-4 flex flex-wrap gap-3 text-sm text-[var(--muted)]">
                   <span>
                     {analysis.summary?.respondent_count || 0} répondant(s)
                   </span>
@@ -752,17 +755,17 @@ setAnalysisHistory((previous) => [
                   </span>
                 </div>
 
-                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/50 p-5">
-                  <h3 className="font-semibold text-cyan-300">
+                <div className="mt-6 rounded-2xl border border-[var(--input-border)] bg-[var(--bg-page)] p-5">
+                  <h3 className="font-semibold text-blue-700 dark:text-blue-300">
                     Synthèse exécutive
                   </h3>
-                  <p className="mt-3 leading-7 text-slate-200">
+                  <p className="mt-3 leading-7 text-[var(--text-default)]">
                     {analysis.analysis?.executive_summary}
                   </p>
                 </div>
 
                 <div className="mt-6">
-                  <h3 className="text-lg font-bold text-white">
+                  <h3 className="text-lg font-bold text-[var(--text-default)]">
                     Principaux constats
                   </h3>
 
@@ -779,13 +782,13 @@ setAnalysisHistory((previous) => [
                             importanceStyles[level] || importanceStyles.low
                           }`}
                         >
-                          <p className="text-xs font-bold uppercase tracking-wide">
+                          <p className={`text-xs font-bold uppercase tracking-wide ${level === "high" ? "text-rose-700 dark:text-rose-300" : level === "medium" ? "text-amber-700 dark:text-amber-300" : "text-[var(--muted)]"}`}>
                             {importanceLabels[level] || "Information"}
                           </p>
                           <h4 className="mt-2 font-bold">
                             {finding?.title || "Constat"}
                           </h4>
-                          <p className="mt-2 text-sm leading-6 opacity-90">
+                          <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
                             {finding?.detail}
                           </p>
                         </article>
@@ -796,7 +799,7 @@ setAnalysisHistory((previous) => [
 
                 {recommendations.length > 0 && (
                   <div className="mt-8">
-                    <h3 className="text-lg font-bold text-white">
+                    <h3 className="text-lg font-bold text-[var(--text-default)]">
                       Recommandations
                     </h3>
 
@@ -804,9 +807,9 @@ setAnalysisHistory((previous) => [
                       {recommendations.map((recommendation, index) => (
                         <li
                           key={`${recommendation}-${index}`}
-                          className="flex gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-sm leading-6 text-slate-200"
+                          className="flex gap-3 rounded-xl border border-[var(--input-border)] bg-[var(--bg-page)] p-4 text-sm leading-6 text-[var(--text-default)]"
                         >
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold !text-white">
                             {index + 1}
                           </span>
                           {recommendation}
@@ -817,12 +820,12 @@ setAnalysisHistory((previous) => [
                 )}
 
                 {limitations.length > 0 && (
-                  <div className="mt-8 rounded-2xl border border-slate-700 bg-slate-950/50 p-5">
-                    <h3 className="font-semibold text-slate-200">
+                  <div className="mt-8 rounded-2xl border border-[var(--input-border)] bg-[var(--bg-page)] p-5">
+                    <h3 className="font-semibold text-[var(--text-default)]">
                       Limites de lecture
                     </h3>
 
-                    <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-6 text-slate-400">
+                    <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-6 text-[var(--muted)]">
                       {limitations.map((limitation, index) => (
                         <li key={`${limitation}-${index}`}>{limitation}</li>
                       ))}

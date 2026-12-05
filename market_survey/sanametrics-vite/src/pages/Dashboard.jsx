@@ -106,7 +106,7 @@ async function downloadFilteredExport(format) {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = `sanametrics_export.${format === "excel" ? "xlsx" : "pdf"}`;
+    link.download = `sanametric_export.${format === "excel" ? "xlsx" : "pdf"}`;
 
     document.body.appendChild(link);
     link.click();
@@ -190,62 +190,50 @@ async function downloadFilteredExport(format) {
       label: "Enquêtes",
       value: summary.totalSurveys,
       description: "Enquêtes créées",
-      color: "text-blue-700",
-      background: "bg-blue-50",
+      color: "text-blue-700 dark:text-blue-300",
+      background: "bg-blue-50 dark:bg-blue-500/15",
     },
     {
       label: "Enquêtes actives",
       value: summary.activeSurveys,
       description: "Au moins une réponse collectée",
-      color: "text-emerald-700",
-      background: "bg-emerald-50",
+      color: "text-emerald-700 dark:text-emerald-300",
+      background: "bg-emerald-50 dark:bg-emerald-400/10",
     },
     {
       label: "Répondants",
       value: summary.totalRespondents,
       description: "Participants enregistrés",
-      color: "text-violet-700",
-      background: "bg-violet-50",
+      color: "text-blue-700 dark:text-blue-300",
+      background: "bg-blue-50 dark:bg-blue-500/15",
     },
     {
       label: "Complétion",
       value: `${summary.completionRate}%`,
       description: "Réponses renseignées",
-      color: "text-amber-700",
-      background: "bg-amber-50",
+      color: "text-slate-800 dark:text-slate-100",
+      background: "bg-amber-50 dark:bg-amber-400/10",
     },
   ];
 
   return (
-    <div className="container py-8 md:py-10">
-      <div className="flex flex-col gap-4 mb-8 md:flex-row md:items-center md:justify-between">
-        <div className="mb-8 text-center">
-  <h1 className="text-3xl font-extrabold md:text-4xl">
-    Tableau de bord
-  </h1>
-
-  <div className="mt-4 flex flex-wrap justify-center gap-2">
-    <Link
-  to="/editor"
-  className="btn-primary whitespace-nowrap !px-4 !py-2 text-sm leading-5"
->
-  Créer une enquête
-</Link>
-
-<Link
-  to="/surveys"
-  className="btn-outline whitespace-nowrap !px-4 !py-2 text-sm leading-5"
->
-  Gérer mes enquêtes
-</Link>
-  </div>
-
-  <p className="mx-auto mt-5 max-w-md text-sm text-muted">
-    Suivez la collecte et analysez vos résultats en un coup d’œil.
-  </p>
-</div>
-        <div className="section-card p-4 mb-8">
-  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div className="container !max-w-[1440px] py-8 md:py-10">
+      <div className="relative mb-6 overflow-hidden rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6 text-[var(--text-default)] md:p-8">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-blue-600/5 dark:from-blue-600/10 via-transparent to-transparent" />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-blue-700 dark:text-blue-300"><span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-[#C6F36B]" /> Espace de travail</div>
+            <h1 className="text-3xl font-extrabold md:text-4xl">Tableau de bord</h1>
+            <p className="mb-0 mt-3 text-sm text-[var(--muted)]">Suivez la collecte et analysez vos résultats en un coup d’œil.</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/editor" className="btn-primary !px-4 !py-2.5 text-sm">+ Créer une enquête</Link>
+            <Link to="/surveys" className="rounded-lg border border-[var(--input-border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold !text-[var(--text-default)] hover:bg-[var(--bg-page)]">Gérer mes enquêtes</Link>
+          </div>
+        </div>
+      </div>
+        <div className="section-card !mb-6 border border-slate-200 dark:border-slate-700 p-5">
+  <div className="flex flex-col gap-4">
     <div>
       <h2 className="font-semibold">
         Filtrer les résultats
@@ -256,11 +244,11 @@ async function downloadFilteredExport(format) {
       </p>
     </div>
 
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+    <div className="flex flex-wrap gap-3 items-center">
       <select
   value={selectedSurveyId}
   onChange={(event) => setSelectedSurveyId(event.target.value)}
-  className="px-3 py-2 border rounded bg-white text-sm"
+  className="min-w-0 max-w-full px-3 py-2.5 rounded-lg bg-[var(--input-bg)] text-[var(--text-default)] text-sm"
 >
   <option value="">Toutes les enquêtes</option>
 
@@ -273,7 +261,7 @@ async function downloadFilteredExport(format) {
       <select
         value={period}
         onChange={(event) => setPeriod(event.target.value)}
-        className="px-3 py-2 border rounded bg-white text-sm"
+        className="min-w-0 max-w-full px-3 py-2.5 rounded-lg bg-[var(--input-bg)] text-[var(--text-default)] text-sm"
       >
         <option value="1">Aujourd’hui</option>
         <option value="7">7 derniers jours</option>
@@ -289,7 +277,7 @@ async function downloadFilteredExport(format) {
             type="date"
             value={customFrom}
             onChange={(event) => setCustomFrom(event.target.value)}
-            className="px-3 py-2 border rounded bg-white text-sm"
+            className="min-w-0 max-w-full px-3 py-2.5 rounded-lg bg-[var(--input-bg)] text-[var(--text-default)] text-sm"
             aria-label="Date de début"
           />
 
@@ -297,14 +285,14 @@ async function downloadFilteredExport(format) {
             type="date"
             value={customTo}
             onChange={(event) => setCustomTo(event.target.value)}
-            className="px-3 py-2 border rounded bg-white text-sm"
+            className="min-w-0 max-w-full px-3 py-2.5 rounded-lg bg-[var(--input-bg)] text-[var(--text-default)] text-sm"
             aria-label="Date de fin"
           />
         </>
       )}
     </div>
-    <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-  <p className="mr-auto text-xs text-muted">
+    <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 dark:border-slate-700 pt-4">
+  <p className="mr-auto mb-0 text-xs text-muted">
     Sélectionne une enquête pour exporter les données correspondant à la période.
   </p>
 
@@ -312,7 +300,7 @@ async function downloadFilteredExport(format) {
     type="button"
     onClick={() => downloadFilteredExport("excel")}
     disabled={!selectedSurveyId || loading}
-    className="rounded px-3 py-2 text-sm font-semibold bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+    className="rounded-lg px-3 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
     style={{ color: "#FFFFFF" }}
   >
     Télécharger Excel · 5 crédits
@@ -322,7 +310,7 @@ async function downloadFilteredExport(format) {
     type="button"
     onClick={() => downloadFilteredExport("pdf")}
     disabled={!selectedSurveyId || loading}
-    className="rounded px-3 py-2 text-sm font-semibold bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+    className="rounded-lg px-3 py-2 text-sm font-semibold bg-slate-700 hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
     style={{ color: "#FFFFFF" }}
   >
     Télécharger PDF · 5 crédits
@@ -330,15 +318,13 @@ async function downloadFilteredExport(format) {
 </div>
   </div>
 </div>
-      </div>
-
       {loading ? (
-        <div className="section-card p-6 text-sm text-muted">
+        <div className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-6 text-sm text-muted">
           Chargement du tableau de bord…
         </div>
       ) : error ? (
-        <div className="section-card p-6">
-          <h2 className="font-semibold text-red-600 mb-2">
+        <div className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-6">
+          <h2 className="font-semibold text-red-700 dark:text-red-300 mb-2">
             Impossible de charger le dashboard
           </h2>
 
@@ -361,12 +347,24 @@ async function downloadFilteredExport(format) {
             animate={{ opacity: 1, y: 0 }}
             className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
           >
-            {statCards.map((card) => (
+            {statCards.map((card, index) => (
               <div
                 key={card.label}
-                className={`section-card p-5 ${card.background}`}
+                className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-5"
               >
-                <div className="text-sm text-muted">{card.label}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-medium text-muted">{card.label}</div>
+                  <span className={`grid h-10 w-10 place-items-center rounded-xl ${card.background} ${card.color}`} aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={[
+                        "M8 4h8l4 4v12H4V4h4 M8 12h8 M8 16h8",
+                        "M3 12h4l3-7 4 14 3-7h4",
+                        "M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 21v-2a4 4 0 0 0-3-4",
+                        "M5 12l4 4L19 6"
+                      ][index]} />
+                    </svg>
+                  </span>
+                </div>
 
                 <div className={`text-3xl font-extrabold mt-2 ${card.color}`}>
                   {typeof card.value === "number"
@@ -385,7 +383,7 @@ async function downloadFilteredExport(format) {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="section-card p-6 xl:col-span-2"
+              className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-6 xl:col-span-2"
             >
               <div className="flex items-center justify-between mb-5">
                 <div>
@@ -394,17 +392,17 @@ async function downloadFilteredExport(format) {
                   </h2>
 
                   <p className="text-xs text-muted mt-1">
-                    Nombre de répondants collectés au cours des 30 derniers jours.
+                    Nombre de répondants collectés sur la période sélectionnée.
                   </p>
                 </div>
 
-                <div className="text-sm font-semibold text-[var(--brand)]">
+                <div className="text-sm font-semibold text-blue-700 dark:text-blue-300">
                   {formatNumber(summary.totalResponses)} réponses
                 </div>
               </div>
 
               {summary.dailyActivity.length === 0 ? (
-                <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted">
+                <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-600 p-8 text-center text-sm text-muted">
                   Aucune activité récente. Partage une enquête pour commencer la
                   collecte.
                 </div>
@@ -427,7 +425,7 @@ async function downloadFilteredExport(format) {
                         </span>
 
                         <div
-                          className="w-full max-w-10 rounded-t-md bg-[var(--brand)] transition-all"
+                          className="w-full max-w-10 rounded-t-md bg-blue-600 hover:bg-blue-500 transition-colors"
                           style={{ height: `${height}%` }}
                         />
 
@@ -444,7 +442,7 @@ async function downloadFilteredExport(format) {
             <motion.div
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
-              className="section-card p-6"
+              className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-6"
             >
               <h2 className="font-semibold text-lg mb-1">
                 Alertes
@@ -455,24 +453,32 @@ async function downloadFilteredExport(format) {
               </p>
 
               {summary.surveysWithoutResponses.length === 0 ? (
-                <div className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">
-                  Toutes tes enquêtes ont déjà reçu au moins une réponse.
+                <div className="rounded-lg border border-[var(--input-border)] bg-[var(--bg-page)] p-4 text-sm text-[var(--muted)]">
+                  Aucune enquête sans réponse à signaler.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {summary.surveysWithoutResponses.map((survey) => (
                     <Link
                       key={survey.id}
                       to={`/surveys/${survey.id}`}
-                      className="block rounded-lg border border-amber-200 bg-amber-50 p-3 transition hover:border-amber-400"
+                      className="group flex items-center gap-3 rounded-lg border border-[var(--input-border)] bg-[var(--bg-page)] p-3 !no-underline transition hover:border-slate-400 hover:bg-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-800"
                     >
-                      <div className="font-semibold text-sm">
-                        {survey.title}
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-200/70 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="5" y="4" width="14" height="17" rx="2" />
+                          <path d="M9 9h6M9 13h6M9 17h4" />
+                        </svg>
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold text-[var(--text-default)]">
+                          {survey.title}
+                        </div>
+                        <div className="mt-1 text-xs text-[var(--muted)]">
+                          En attente de réponses
+                        </div>
                       </div>
-
-                      <div className="text-xs text-amber-800 mt-1">
-                        Aucune réponse reçue pour le moment.
-                      </div>
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-slate-400" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
                     </Link>
                   ))}
                 </div>
@@ -484,7 +490,7 @@ async function downloadFilteredExport(format) {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="section-card p-6 xl:col-span-2"
+              className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-6 xl:col-span-2"
             >
               <div className="flex items-center justify-between mb-4">
                 <div>
@@ -499,14 +505,14 @@ async function downloadFilteredExport(format) {
 
                 <Link
                   to="/surveys"
-                  className="text-sm text-[var(--brand)] font-semibold"
+                  className="text-sm text-blue-700 dark:text-blue-300 font-semibold"
                 >
                   Tout voir
                 </Link>
               </div>
 
               {topSurveys.length === 0 ? (
-                <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted">
+                <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-600 p-8 text-center text-sm text-muted">
                   Crée ta première enquête pour voir son activité ici.
                 </div>
               ) : (
@@ -519,7 +525,7 @@ async function downloadFilteredExport(format) {
               {topSurveys.length > 0 && (
                 <div className="mt-5 overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="border-b text-left text-muted">
+                    <thead className="border-b border-slate-200 dark:border-slate-700 text-left text-muted">
                       <tr>
                         <th className="pb-2 font-medium">Enquête</th>
                         <th className="pb-2 font-medium text-center">
@@ -535,12 +541,12 @@ async function downloadFilteredExport(format) {
                       {topSurveys.map((survey) => (
                         <tr
                           key={survey.id}
-                          className="border-b last:border-0"
+                          className="border-b border-slate-200 dark:border-slate-700 last:border-0"
                         >
                           <td className="py-3">
                             <Link
                               to={`/dashboard/survey/${survey.id}`}
-                              className="font-semibold hover:text-[var(--brand)]"
+                              className="font-semibold text-[var(--text-default)] hover:text-blue-700 dark:hover:text-blue-300"
                             >
                               {survey.title}
                             </Link>
@@ -564,7 +570,7 @@ async function downloadFilteredExport(format) {
             <motion.div
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
-              className="section-card p-6"
+              className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-6"
             >
               <h2 className="font-semibold text-lg mb-1">
                 Collecte par enquêteur
@@ -605,7 +611,7 @@ async function downloadFilteredExport(format) {
                           </span>
                         </div>
 
-                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                        <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
                           <div
                             className="h-full rounded-full bg-[var(--brand)]"
                             style={{ width: `${width}%` }}
@@ -622,7 +628,7 @@ async function downloadFilteredExport(format) {
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="section-card p-6 overflow-x-auto"
+            className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-6 overflow-x-auto"
           >
             <h2 className="font-semibold text-lg mb-1">
               Répartition des réponses
@@ -638,7 +644,7 @@ async function downloadFilteredExport(format) {
 />
           </motion.div>
 
-          <div className="section-card p-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="section-card !mb-0 border border-slate-200 dark:border-slate-700 p-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="font-semibold">
                 Besoin d’une analyse plus détaillée ?

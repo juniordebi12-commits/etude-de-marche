@@ -1,3 +1,4 @@
+
 // src/api/useDashboard.js
 import { apiGet, apiPost, apiPut, apiDelete, API_BASE } from "./useApi";
 
@@ -7,8 +8,6 @@ import { apiGet, apiPost, apiPut, apiDelete, API_BASE } from "./useApi";
  * - apiGet/apiPost/apiPut/apiDelete proviennent de src/api/useApi.js
  * - token (access) est optionnel : si null, useApi prendra le token du localStorage
  */
-
-const SURVEY_CACHE_PREFIX = "sana_survey_";
 
 /* -------------------------
    Surveys / Responses CRUD
@@ -29,52 +28,103 @@ export async function getResponsesBySurvey(token, surveyId) {
   return await apiGet(`/api/responses/?survey=${surveyId}`, token);
 }
 
-/**
- * GET single survey details (with offline cache)
- */
+// Gestion privée : jamais de cache, même en cas de refus ou de panne.
 export async function getSurvey(token, id) {
-  const cacheKey = `${SURVEY_CACHE_PREFIX}${id}`;
-  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+  return await apiGet(`/api/surveys/${id}/`, token);
+}
 
-  if (isOnline) {
+// Collecte publique uniquement : cache distinct, sans données privées.
+export async function getSurveyForCollection(token, publicId) {
+  const uuid = String(publicId || "").toLowerCase();
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uuid)) {
+    throw new Error("Lien de questionnaire invalide.");
+  }
+
+  const cacheKey = `sana_public_collection_v3_${uuid}`;
+
+  if (navigator.onLine) {
+    const res = await fetch(
+      `${API_BASE}/api/public/surveys/${uuid}/`,
+      {
+        credentials: "omit",
+        cache: "no-store",
+      }
+    );
+
+    if (!res.ok) {
+      if ([400, 401, 403, 404, 410].includes(res.status)) {
+        try {
+          localStorage.removeItem(cacheKey);
+        } catch {}
+      }
+
+      await handleFormError(res);
+    }
+
+    const data = await res.json();
+
+    if (data.public_id !== uuid) {
+      throw new Error("Identifiant du questionnaire invalide.");
+    }
+
+    const survey = {
+      public_id: data.public_id,
+      title: data.title,
+      description: data.description,
+      image: data.image,
+      questions: (data.questions || []).map(q => ({
+        id: q.id,
+        text: q.text,
+        question_type: q.question_type,
+        order: q.order,
+        required: q.required,
+        visible_if: q.visible_if,
+        condition: q.condition,
+        conditions: q.conditions,
+        choices: (q.choices || []).map(c => ({
+          id: c.id,
+          text: c.text,
+        })),
+      })),
+    };
+
     try {
-      const data = await apiGet(`/api/surveys/${id}/`, token);
+      localStorage.setItem(cacheKey, JSON.stringify(survey));
+    } catch {}
 
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(data));
-      } catch (e) {
-        console.warn("Unable to cache survey", e);
-      }
+    return survey;
+  }
 
-      return data;
-    } catch (err) {
-      console.error("getSurvey live failed, fallback to cache", err);
+  const cached = localStorage.getItem(cacheKey);
 
-      try {
-        const cached = localStorage.getItem(cacheKey);
+  if (cached) {
+    const survey = JSON.parse(cached);
 
-        if (cached) {
-          return JSON.parse(cached);
-        }
-      } catch (e) {
-        console.error("Error reading survey cache", e);
-      }
-
-      return null;
+    if (survey.public_id === uuid) {
+      return survey;
     }
   }
 
-  try {
-    const cached = localStorage.getItem(cacheKey);
+  throw new Error(
+    "Chargez ce questionnaire en ligne avant de collecter hors connexion."
+  );
+}
 
-    if (cached) {
-      return JSON.parse(cached);
-    }
-  } catch (e) {
-    console.error("Error reading survey cache", e);
-  }
+export async function publishSurvey(token, id, interviewerName = "") {
+  return await apiPost(
+    `/api/surveys/${id}/publish/`,
+    { interviewer_name: interviewerName },
+    token
+  );
+}
 
-  return null;
+export async function closeSurvey(token, id) {
+  return await apiPost(
+    `/api/surveys/${id}/close/`,
+    {},
+    token
+  );
 }
 
 /* -------------------------
@@ -259,10 +309,8 @@ export async function deleteResponsesByRespondent(token, respondentId) {
    ------------------------- */
 
 export async function fetchSurveyAnalysis(token, surveyId) {
-  const [survey, responses] = await Promise.all([
-    getSurvey(token, surveyId).catch(() => null),
-    apiGet(`/api/responses/?survey=${surveyId}`, token).catch(() => []),
-  ]);
+  const survey = await getSurvey(token, surveyId);
+  const responses = await apiGet(`/api/responses/?survey=${surveyId}`, token);
 
   const parsedResponses = Array.isArray(responses)
     ? responses
@@ -535,10 +583,13 @@ const summary = await apiGet(
 }
 
 export default {
+  publishSurvey,
+  closeSurvey,
   listSurveys,
   listResponses,
   getResponsesBySurvey,
   getSurvey,
+  getSurveyForCollection,
   createSurvey,
   updateSurvey,
   deleteSurvey,

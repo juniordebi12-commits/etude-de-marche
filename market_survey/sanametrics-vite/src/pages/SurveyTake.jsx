@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../api/useAuth";
-import { getSurvey } from "../api/useDashboard";
-import { upsertLocalInterview } from "../offline/localSurveyStorage";
+import { getSurveyForCollection } from "../api/useDashboard";
+import { upsertLocalInterview, getLocalInterview } from "../offline/localSurveyStorage";
+import { runSync } from "../offline/syncService";
 import { API_BASE } from "../api/useApi";
 import * as templatesStore from "../data/templatesStore";
 import templatesData from "../data/TemplatesData";
@@ -117,7 +118,11 @@ function getSurveyCover(survey) {
 function generateClientUUID() {
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();
 
-  return `client-${Math.random().toString(36).substring(2)}-${Date.now().toString(36)}`;
+  const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
 }
 
 function isQuestionVisible(question, answers) {
@@ -148,7 +153,7 @@ function isQuestionVisible(question, answers) {
 
 function isEmptyAnswer(value) {
   return (
-    value === "" ||
+    (typeof value === "string" && !value.trim()) ||
     value == null ||
     (Array.isArray(value) && value.length === 0)
   );
@@ -192,6 +197,10 @@ function questionTypeHint(questionType) {
 
 export default function SurveyTake() {
   const { id } = useParams();
+  return <SurveyTakeForm key={id} id={id} />;
+}
+
+function SurveyTakeForm({ id }) {
   const { access } = useAuth();
   const nav = useNavigate();
 
@@ -201,12 +210,18 @@ export default function SurveyTake() {
   const [error, setError] = useState(null);
 
   const [respondentInfo, setRespondentInfo] = useState({
-    interviewer_name: "",
     participant_name: "",
   });
   const [answers, setAnswers] = useState({});
   const [interviewStatus, setInterviewStatus] = useState("draft");
-  const [clientUuid] = useState(generateClientUUID);
+  const [clientUuid, setClientUuid] = useState(generateClientUUID);
+  const [finalized, setFinalized] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const submitLock = useRef(false);
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const submittedPublic = useRef(false);
+  const navigated = useRef(false);
 
   const isPublicUser = !access;
 
@@ -214,10 +229,12 @@ export default function SurveyTake() {
     if (!id) return;
 
     setLoading(true);
+    let cancelled = false;
 
     async function loadSurvey() {
       try {
-        const loadedSurvey = await getSurvey(access, id);
+        const loadedSurvey = await getSurveyForCollection(accessRef.current, id);
+        if (cancelled) return;
         setSurvey(loadedSurvey || null);
 
         const initialAnswers = {};
@@ -230,14 +247,61 @@ export default function SurveyTake() {
         setAnswers(initialAnswers);
       } catch (loadError) {
         console.error("load survey", loadError);
-        setError("Impossible de charger l’enquête.");
+        if (!cancelled) setError("Impossible de charger l’enquête.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     loadSurvey();
-  }, [id, access]);
+    return () => { cancelled = true; };
+  }, [id]);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!finalized) return;
+    function checkStatus() {
+      try {
+        const saved = getLocalInterview(clientUuid);
+        if (!saved) return;
+        setInterviewStatus(saved.status);
+        if (saved.status === "synced" && !navigated.current) {
+          navigated.current = true;
+          nav(`/s/${id}/thanks`, {
+  replace: true,
+  state: {
+    survey: {
+      public_id: survey.public_id,
+      title: survey.title,
+      questions: survey.questions,
+    },
+    clientUuid: saved.client_uuid,
+    answers: saved.answers,
+    respondent: {
+      interviewer_name: saved.interviewer_name || "",
+      participant_name: saved.participant_name,
+    },
+    isPublic: submittedPublic.current,
+  },
+});
+        }
+      } catch {
+        setError("Impossible de lire le statut de la sauvegarde locale.");
+      }
+    }
+    checkStatus();
+    const timer = setInterval(checkStatus, 1000);
+    return () => clearInterval(timer);
+  }, [finalized, clientUuid, id, nav, survey]);
 
   function buildInterviewPayload(
     status = "draft",
@@ -283,8 +347,7 @@ export default function SurveyTake() {
 
     return {
       client_uuid: clientUuid,
-      survey_id: Number(id),
-      interviewer_name: currentRespondentInfo.interviewer_name || "",
+      public_id: survey.public_id,
       participant_name: currentRespondentInfo.participant_name || "",
       updated_at_local: new Date().toISOString(),
       device_id: "web-browser",
@@ -306,50 +369,35 @@ export default function SurveyTake() {
 
     if (!payload) return;
 
-    upsertLocalInterview(payload);
-    setInterviewStatus("draft");
+    try {
+      upsertLocalInterview(payload);
+      setInterviewStatus("draft");
+      setError(null);
+    } catch {
+      setError("Sauvegarde locale impossible. Ne fermez pas cette page.");
+    }
   }
 
   function handleChangeRespondent(event) {
+    if (submitLock.current) return;
     const { name, value } = event.target;
-
-    setRespondentInfo((previous) => {
-      const updated = { ...previous, [name]: value };
-      autoSave(answers, updated);
-      return updated;
-    });
+    const updated = { ...respondentInfo, [name]: value };
+    setRespondentInfo(updated);
+    autoSave(answers, updated);
   }
 
   function handleChangeAnswer(questionId, value) {
-    setAnswers((previous) => {
-      const updated = { ...previous, [questionId]: value };
-      autoSave(updated, respondentInfo);
-      return updated;
-    });
+    if (submitLock.current) return;
+    const updated = { ...answers, [questionId]: value };
+    setAnswers(updated);
+    autoSave(updated, respondentInfo);
   }
 
   function handleToggleMultiple(questionId, choice) {
-    setAnswers((previous) => {
-      const currentValues = Array.isArray(previous[questionId])
-        ? [...previous[questionId]]
-        : [];
-
-      const choiceKey = String(choice);
-      const existingIndex = currentValues.findIndex(
-        (value) => String(value) === choiceKey
-      );
-
-      if (existingIndex === -1) {
-        currentValues.push(choiceKey);
-      } else {
-        currentValues.splice(existingIndex, 1);
-      }
-
-      const updated = { ...previous, [questionId]: currentValues };
-      autoSave(updated, respondentInfo);
-
-      return updated;
-    });
+    const values = Array.isArray(answers[questionId]) ? answers[questionId] : [];
+    const key = String(choice);
+    handleChangeAnswer(questionId, values.some(v => String(v) === key)
+      ? values.filter(v => String(v) !== key) : [...values, key]);
   }
 
   function resolveChoiceId(choiceKey, question) {
@@ -368,75 +416,54 @@ export default function SurveyTake() {
     return foundChoice ? foundChoice.id : null;
   }
 
-  function validateBeforeSubmit() {
-    const hasAtLeastOneAnswer = Object.values(answers).some(
-      (value) => !isEmptyAnswer(value)
-    );
-
-    if (!hasAtLeastOneAnswer) {
-      setError("Renseignez au moins une réponse avant d’envoyer le formulaire.");
-      return false;
-    }
-
-    return true;
-  }
-
   async function handleSubmit(event) {
     event.preventDefault();
-
-    if (!survey || !validateBeforeSubmit()) return;
-
+    if (!survey || submitLock.current) return;
+    const payload = buildInterviewPayload("pending");
+    if (!payload?.answers.length) {
+      setError("Renseignez au moins une réponse visible.");
+      return;
+    }
+    submitLock.current = true;
     setSubmitting(true);
     setError(null);
-    setInterviewStatus("pending");
-
     try {
-      const payload = buildInterviewPayload("pending");
-
-      if (!payload) {
-        throw new Error("Payload invalide");
-      }
-
-      const response = await fetch(`${API_BASE}/api/mobile/sync/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(access ? { Authorization: `Bearer ${access}` } : {}),
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        throw new Error(await response.text());
-      }
-
-      setInterviewStatus("synced");
-
-      nav(`/surveys/${id}/thanks`, {
-        state: {
-          answers: payload.answers,
-          respondent: {
-            interviewer_name:
-              payload.interviewer_name ||
-              (isPublicUser ? "Réponse en ligne" : ""),
-            participant_name: payload.participant_name,
-          },
-          isPublic: isPublicUser,
-        },
-      });
-    } catch (submitError) {
-      console.error(submitError);
-      setError("Erreur lors de l’envoi des réponses. Le brouillon reste enregistré sur cet appareil.");
-      setInterviewStatus("error");
+      upsertLocalInterview(payload);
+    } catch {
+      submitLock.current = false;
+      setSubmitting(false);
+      setError("Impossible d’enregistrer l’interview sur cet appareil. Réessayez sans fermer la page.");
+      return;
+    }
+    submittedPublic.current = isPublicUser;
+    setInterviewStatus("pending");
+    setFinalized(true);
+    try {
+      if (navigator.onLine) await runSync();
     } finally {
       setSubmitting(false);
     }
   }
 
+  function startNewInterview() {
+    const initial = {};
+    for (const q of survey.questions || []) {
+      initial[q.id] = q.question_type === "multiple" ? [] : "";
+    }
+    setAnswers(initial);
+    setRespondentInfo({ participant_name: "" });
+    setClientUuid(generateClientUUID());
+    setFinalized(false);
+    setInterviewStatus("draft");
+    setError(null);
+    submitLock.current = false;
+    navigated.current = false;
+  }
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f8fafc] py-16">
-        <div className="container text-center text-slate-600">
+      <div className="min-h-screen bg-[var(--bg-page)] py-16">
+        <div className="container text-center text-[var(--muted)]">
           Chargement du questionnaire…
         </div>
       </div>
@@ -445,9 +472,9 @@ export default function SurveyTake() {
 
   if (!survey) {
     return (
-      <div className="min-h-screen bg-[#f8fafc] py-16">
+      <div className="min-h-screen bg-[var(--bg-page)] py-16">
         <div className="container">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-700">
+          <div className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-6 text-[var(--text-default)]">
             Enquête introuvable.
           </div>
         </div>
@@ -462,67 +489,69 @@ export default function SurveyTake() {
   const cover = getSurveyCover(survey);
 
   const statusLabel = {
-    draft: "Brouillon enregistré sur cet appareil",
-    pending: "Envoi des réponses en cours…",
+    draft: "Mode brouillon",
+    pending: "En attente de synchronisation",
+    blocked: "Synchronisation bloquée",
     synced: "Réponses synchronisées",
     error: "Synchronisation à réessayer",
   }[interviewStatus];
 
   const statusClass = {
-    draft: "border-slate-200 bg-slate-50 text-slate-600",
-    pending: "border-amber-200 bg-amber-50 text-amber-700",
-    synced: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    error: "border-red-200 bg-red-50 text-red-700",
+    draft: "border-[var(--input-border)] bg-[var(--bg-page)] text-[var(--muted)]",
+    pending: "border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300",
+    synced: "border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300",
+    blocked: "border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300",
+    error: "border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300",
   }[interviewStatus];
 
   return (
-    <main className="min-h-screen bg-[#f8fafc] py-6 md:py-10">
-      <div className="container max-w-3xl">
+    <main className="min-h-screen bg-[var(--bg-page)] py-6 md:py-10">
+      <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
         {!isPublicUser && (
           <button
             type="button"
             onClick={() => nav(-1)}
-            className="mb-5 text-sm font-semibold text-slate-600 transition hover:text-blue-600"
+            className="mb-5 text-sm font-semibold text-[var(--muted)] transition hover:text-blue-600 dark:hover:text-blue-400"
           >
             ← Retour
           </button>
         )}
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          {cover && (
-            <img
-              src={cover}
-              alt=""
-              className="h-40 w-full object-cover sm:h-52"
-            />
-          )}
-
-          <div className="p-6 md:p-8">
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
+        <section className="overflow-hidden rounded-3xl border border-[var(--input-border)] bg-[var(--card)] shadow-sm">
+          <div className="p-5 sm:p-6">
+            <div className="flex items-start gap-4 sm:gap-5">
+              {cover && (
+                <img src={cover} alt="" className="h-20 w-20 shrink-0 rounded-xl border border-[var(--input-border)] bg-[var(--bg-page)] object-contain sm:h-28 sm:w-28" />
+              )}
+              <div className="min-w-0 flex-1 break-words">
+            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
               Questionnaire
             </p>
 
-            <h1 className="mt-2 text-2xl font-extrabold text-slate-950 md:text-3xl">
+            <h1 className="mt-2 text-2xl font-extrabold text-[var(--text-default)] md:text-3xl">
               {survey.title}
             </h1>
 
             {survey.description && (
-              <p className="mt-3 leading-7 text-slate-600">
+              <p className="mt-3 leading-7 text-[var(--muted)]">
                 {survey.description}
               </p>
             )}
 
-            <div className="mt-6 rounded-xl bg-slate-50 p-4">
+              </div>
+            </div>
+
+            <div className="mt-6 rounded-xl bg-[var(--bg-page)] p-4">
               <div className="mb-2 flex items-center justify-between gap-4 text-sm">
-                <span className="font-semibold text-slate-700">
+                <span className="font-semibold text-[var(--text-default)]">
                   Progression
                 </span>
-                <span className="font-semibold text-blue-700">
-                  {answered} sur {total} réponse{total > 1 ? "s" : ""}
+                <span className="font-semibold text-blue-700 dark:text-blue-300">
+                  {answered} / {total} · {percent} %
                 </span>
               </div>
 
-              <div className="h-2.5 overflow-hidden rounded-full bg-slate-200">
+              <div role="progressbar" aria-label="Progression du questionnaire" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-2.5 overflow-hidden rounded-full bg-[var(--input-border)]">
                 <div
                   className="h-full rounded-full bg-blue-600 transition-all duration-500"
                   style={{ width: `${percent}%` }}
@@ -533,34 +562,26 @@ export default function SurveyTake() {
         </section>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">
+          <fieldset disabled={finalized} className="space-y-5 min-w-0">
+          <section className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-5 shadow-sm">
+            <h2 className="text-base font-bold text-[var(--text-default)]">
               {isPublicUser
                 ? "Vos informations"
                 : "Informations de collecte"}
             </h2>
 
-            <p className="mt-1 text-sm text-slate-500">
-              Ces champs sont optionnels.
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              Ce champ est optionnel.
             </p>
 
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {!isPublicUser && (
-                <input
-                  name="interviewer_name"
-                  value={respondentInfo.interviewer_name}
-                  onChange={handleChangeRespondent}
-                  placeholder="Nom de l’enquêteur"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-                />
-              )}
+            <div className="mt-4">
 
               <input
-                name="participant_name"
+                aria-label="Nom du participant" name="participant_name"
                 value={respondentInfo.participant_name}
                 onChange={handleChangeRespondent}
                 placeholder="Votre nom (facultatif)"
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                className="w-full min-w-0 rounded-xl border border-[var(--input-border)] px-4 py-3 text-[var(--text-default)] outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20"
               />
             </div>
           </section>
@@ -568,18 +589,18 @@ export default function SurveyTake() {
           {visibleQuestions.map((question, index) => (
             <section
               key={question.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6"
+              className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-5 shadow-sm md:p-6"
             >
               <div className="mb-5 flex items-start gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-blue-700">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-950/50 text-sm font-bold text-blue-700 dark:text-blue-300">
                   {index + 1}
                 </span>
 
                 <div>
-                  <h2 className="font-bold leading-6 text-slate-900">
+                  <h2 className="font-bold leading-6 text-[var(--text-default)]">
                     {question.text}
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-[var(--muted)]">
                     {questionTypeHint(question.question_type)}
                   </p>
                 </div>
@@ -587,19 +608,19 @@ export default function SurveyTake() {
 
               {question.question_type === "text" && (
                 <textarea
-                  value={answers[question.id] || ""}
+                  aria-label={question.text} value={answers[question.id] || ""}
                   onChange={(event) =>
                     handleChangeAnswer(question.id, event.target.value)
                   }
                   rows={4}
                   placeholder="Saisissez votre réponse..."
-                  className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  className="w-full resize-y rounded-xl border border-[var(--input-border)] px-4 py-3 text-[var(--text-default)] outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20"
                 />
               )}
 
               {question.question_type === "number" && (
                 <input
-                  type="number"
+                  type="number" aria-label={question.text}
                   value={answers[question.id] ?? ""}
                   onChange={(event) =>
                     handleChangeAnswer(
@@ -610,7 +631,7 @@ export default function SurveyTake() {
                     )
                   }
                   placeholder="Entrez une valeur numérique"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  className="w-full min-w-0 rounded-xl border border-[var(--input-border)] px-4 py-3 text-[var(--text-default)] outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20"
                 />
               )}
 
@@ -626,8 +647,8 @@ export default function SurveyTake() {
                         key={choiceKey}
                         className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition ${
                           selected
-                            ? "border-blue-500 bg-blue-50 text-blue-900"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-slate-50"
+                            ? "border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-100"
+                            : "border-[var(--input-border)] bg-[var(--card)] text-[var(--text-default)] hover:border-blue-400/60 hover:bg-[var(--bg-page)]"
                         }`}
                       >
                         <input
@@ -637,7 +658,7 @@ export default function SurveyTake() {
                           onChange={() =>
                             handleChangeAnswer(question.id, choiceKey)
                           }
-                          className="h-4 w-4 accent-blue-600"
+                          className="h-5 w-5 shrink-0 accent-blue-600"
                         />
                         <span className="text-sm font-medium">{choice.text}</span>
                       </label>
@@ -661,8 +682,8 @@ export default function SurveyTake() {
                         key={choiceKey}
                         className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition ${
                           selected
-                            ? "border-blue-500 bg-blue-50 text-blue-900"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-slate-50"
+                            ? "border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-100"
+                            : "border-[var(--input-border)] bg-[var(--card)] text-[var(--text-default)] hover:border-blue-400/60 hover:bg-[var(--bg-page)]"
                         }`}
                       >
                         <input
@@ -671,7 +692,7 @@ export default function SurveyTake() {
                           onChange={() =>
                             handleToggleMultiple(question.id, choiceKey)
                           }
-                          className="h-4 w-4 rounded accent-blue-600"
+                          className="h-5 w-5 shrink-0 rounded accent-blue-600"
                         />
                         <span className="text-sm font-medium">{choice.text}</span>
                       </label>
@@ -682,13 +703,19 @@ export default function SurveyTake() {
             </section>
           ))}
 
+          </fieldset>
+          {finalized && interviewStatus !== "synced" && (
+            <div role="status" className="rounded-xl border border-[var(--input-border)] bg-[var(--card)] p-4 text-[var(--text-default)]">
+              {interviewStatus === "blocked" ? "Interview conservée sur cet appareil, mais refusée par le serveur. Une intervention est nécessaire." : "Interview enregistrée sur cet appareil. Elle sera envoyée automatiquement dès que possible. Gardez l’application ouverte ou revenez plus tard."}
+            </div>
+          )}
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+            <div className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm font-medium text-red-700 dark:text-red-300">
               {error}
             </div>
           )}
 
-          <section className="sticky bottom-0 border-t border-slate-200 bg-[#f8fafc]/95 py-5 backdrop-blur">
+          <section className="rounded-2xl border border-[var(--input-border)] bg-[var(--card)] p-5 shadow-sm">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <span
                 className={`inline-flex w-fit rounded-full border px-3 py-1.5 text-xs font-semibold ${statusClass}`}
@@ -696,30 +723,33 @@ export default function SurveyTake() {
                 {statusLabel}
               </span>
 
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 {!isPublicUser && (
                   <button
                     type="button"
                     onClick={() => nav(-1)}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                    className="rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-3 text-sm font-semibold text-[var(--text-default)] transition hover:bg-[var(--bg-page)]"
                   >
                     Annuler
                   </button>
                 )}
 
+                {finalized && !submitting && !isPublicUser && (
+                  <button type="button" onClick={startNewInterview} className="rounded-xl border border-[var(--input-border)] px-4 py-3 text-sm font-semibold text-[var(--text-default)]">Nouvelle collecte</button>
+                )}
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-on-brand transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={submitting || finalized}
+                  style={{ color: "#ffffff" }}
+                  className="flex-1 sm:flex-none rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {submitting ? "Envoi en cours..." : "Envoyer les réponses"}
+                  {submitting ? "Envoi en cours..." : finalized ? "Interview enregistrée localement" : online ? "Envoyer les réponses" : "Enregistrer hors connexion"}
                 </button>
               </div>
             </div>
 
-            <p className="mt-3 text-xs leading-5 text-slate-500">
-              Les réponses sont enregistrées sur cet appareil puis synchronisées
-              dès qu’une connexion est disponible.
+            <p className="mt-3 text-xs leading-5 text-[var(--muted)]">
+              {online ? "Les interviews finalisées sont synchronisées automatiquement." : "Hors connexion : vous pouvez terminer cette collecte. La synchronisation reprendra au retour du réseau."}
             </p>
           </section>
         </form>

@@ -1,223 +1,115 @@
-// src/pages/TemplatePreview.jsx
-import React from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import React, { useState } from "react";
+import { useParams, Link } from "react-router-dom";
 import * as templatesStore from "../data/templatesStore";
-import TemplatesData from "../data/TemplatesData";
+import TemplatesData, { PRESETS } from "../data/TemplatesData";
 
-/**
- * TemplatePreview — affiche le modèle (image, meta, questions)
- * - récupère d'abord depuis templatesStore (localStorage)
- * - fallback vers TemplatesData.PRESETS pour les questions si nécessaire
- */
+const types = { text: "Texte libre", single: "Choix unique", multiple: "Choix multiple", number: "Réponse numérique" };
+const card = "rounded-2xl border border-[var(--input-border)] bg-[var(--card)]";
+const primary = "inline-flex items-center justify-center rounded-xl bg-[#2563EB] px-5 py-3 text-sm font-semibold !text-white transition hover:bg-blue-700";
+const secondary = "inline-flex items-center justify-center rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-4 py-3 text-sm font-semibold !text-[var(--text-default)] hover:bg-[var(--input-bg)]";
 
-function normalizeImage(image) {
-  if (!image) return null;
-  if (typeof image !== "string") return null;
-  if (image.startsWith("http://") || image.startsWith("https://")) return image;
-  // si chemin relatif /media/... tu peux préfixer avec API_BASE si besoin
-  return image;
+function QuestionPreview({ question, index }) {
+  const type = question.question_type || "text";
+  const choices = Array.isArray(question.choices) ? question.choices : [];
+  return (
+    <li className={`${card} p-5 md:p-6`}>
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">{String(index + 1).padStart(2, "0")}</span>
+        <span className="text-xs font-medium text-[var(--muted)]">{types[type] || type}{choices.length > 0 ? ` · ${choices.length} options` : ""}</span>
+      </div>
+      <h3 className="mt-4 font-semibold text-[var(--text-default)]">{question.text}</h3>
+      {type === "single" || type === "multiple" ? (
+        <div className="mt-4 space-y-2">
+          {choices.map((choice, i) => (
+            <div key={i} className="flex items-center gap-3 rounded-lg border border-[var(--input-border)] px-3 py-3 text-sm">
+              <span aria-hidden="true" className={`h-4 w-4 shrink-0 border-2 border-[var(--muted)] ${type === "single" ? "rounded-full" : "rounded"}`} />
+              <span>{typeof choice === "string" ? choice : choice.text}</span>
+            </div>
+          ))}
+          {!choices.length && <p className="text-sm text-[var(--muted)]">Aucune option prédéfinie.</p>}
+        </div>
+      ) : (
+        <div className={`mt-4 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm text-[var(--muted)] ${type === "text" ? "min-h-20" : ""}`} aria-label="Aperçu du champ de réponse">
+          {type === "number" ? "Saisissez un nombre…" : "Votre réponse…"}
+        </div>
+      )}
+    </li>
+  );
 }
 
 export default function TemplatePreview() {
   const { id } = useParams();
-  const nav = useNavigate();
-
-  // lecture depuis le store (inclut TemplatesData par défaut)
+  const [copyStatus, setCopyStatus] = useState("");
   const template = templatesStore.getTemplate(id);
-  if (!template) {
-    return <div className="container py-8">Modèle introuvable.</div>;
+  if (!template) return (
+    <main className="min-h-screen bg-[var(--bg-page)] py-12 text-[var(--text-default)]">
+      <div className="container"><div className={`${card} p-10 text-center`}><h1 className="text-xl font-bold">Modèle introuvable</h1><Link to="/templates" className={`${primary} mt-5`}>Retour aux modèles</Link></div></div>
+    </main>
+  );
+  const preset = PRESETS?.[id] || TemplatesData?.PRESETS?.[id] || null;
+  const questions = Array.isArray(template.questions) && template.questions.length ? template.questions : (preset?.questions || []);
+  const rawImage = template.image || preset?.image;
+  const imageUrl = typeof rawImage === "string" && rawImage ? rawImage : null;
+  const category = template.category || "Général";
+  const editorUrl = `/editor?template=${template.id}`;
+
+  async function copyPreset() {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify({ id: template.id, title: template.title, description: template.description, questions }, null, 2));
+      setCopyStatus("Modèle copié dans le presse-papier.");
+    } catch {
+      setCopyStatus("Impossible de copier le modèle. Vérifiez les autorisations du navigateur.");
+    }
   }
 
-  // questions : priorité template.questions (créé via UI), sinon PRESETS central
-  const preset = (TemplatesData?.PRESETS && TemplatesData.PRESETS[id]) || null;
-  const questions = Array.isArray(template.questions) && template.questions.length
-    ? template.questions
-    : (preset?.questions || []);
-
-  const imageUrl = normalizeImage(template.image || preset?.image);
-
   return (
-    <div className="container py-8">
-      {/* Retour + header */}
-      <div className="flex items-center justify-between mb-6 gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => nav(-1)}
-            className="px-3 py-1 rounded border border-slate-200 text-sm hover:bg-slate-50"
-            aria-label="Retour"
-          >
-            ← Retour
-          </button>
-          <h1 className="text-2xl font-bold">{template.title}</h1>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-slate-500 mr-2 hidden sm:inline">Catégorie</span>
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-sm font-medium text-slate-700">
-            {template.category || "Général"}
-          </span>
-
-          <Link
-            to={`/editor?template=${template.id}`}
-            className="inline-flex items-center px-4 py-2 rounded-md bg-white text-[var(--brand,#4f46e5)] border border-transparent shadow-sm hover:bg-slate-50 text-sm font-semibold"
-            aria-label={`Utiliser le modèle ${template.title}`}
-          >
-            Utiliser ce modèle
-          </Link>
-        </div>
-      </div>
-
-      {/* HERO / image */}
-      <div className="bg-gradient-to-r from-white to-slate-50 rounded-2xl border p-6 shadow-sm mb-8">
-        <div className="flex flex-col sm:flex-row gap-6 items-start">
-          {imageUrl && (
-            <div className="w-full sm:w-56 flex-shrink-0 rounded-xl overflow-hidden border">
-              <img
-                src={imageUrl}
-                alt={template.title}
-                loading="lazy"
-                className="w-full h-40 object-cover"
-              />
+    <main className="min-h-screen bg-[var(--bg-page)] py-8 text-[var(--text-default)] md:py-12">
+      <div className="container">
+        <Link to="/templates" className="mb-6 inline-flex items-center gap-2 text-sm font-semibold !text-[var(--muted)] hover:!text-[var(--text-default)]">← Retour aux modèles</Link>
+        <header className="overflow-hidden rounded-3xl bg-[#111827] p-6 text-white md:p-9">
+          <div className={`grid items-center gap-7 ${imageUrl ? "md:grid-cols-[1fr_280px]" : ""}`}>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest !text-[#C6F36B]">Aperçu du modèle</p>
+              <h1 className="mt-3 text-3xl font-extrabold text-white md:text-4xl">{template.title}</h1>
+              <p className="mt-4 max-w-2xl leading-7 !text-slate-300">{template.description || "Un questionnaire prêt à personnaliser selon vos besoins."}</p>
+              <div className="mt-5 flex flex-wrap gap-3 text-sm text-slate-200"><span className="rounded-full bg-white/10 px-3 py-1">{category}</span><span className="rounded-full bg-white/10 px-3 py-1">{questions.length} question{questions.length !== 1 ? "s" : ""}</span></div>
+              <Link to={editorUrl} className={`${primary} mt-6`}>Utiliser ce modèle →</Link>
             </div>
-          )}
-
-          <div className="flex-1">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold">{template.title}</h2>
-                <p className="text-sm text-slate-600 mt-1 max-w-xl">{template.description}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs border border-emerald-100">
-                    {questions.length} questions
-                  </span>
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs border border-indigo-100">
-                    {template.category || "Général"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="hidden sm:block text-xs text-slate-400 text-right">
-                <div>Créez et personnalisez</div>
-                <div className="mt-2">Prêt pour collecte terrain & online</div>
+            {imageUrl && <img src={imageUrl} alt={template.title} loading="lazy" className="h-48 w-full rounded-2xl object-cover md:h-56" />}
+          </div>
+        </header>
+        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <section className="min-w-0">
+            <h2 className="text-xl font-bold">Aperçu du questionnaire</h2>
+            <p className="mb-5 mt-1 text-sm text-[var(--muted)]">Consultez les questions avant de personnaliser le modèle dans l’éditeur.</p>
+            {questions.length ? <ol className="space-y-4">{questions.map((question, index) => <QuestionPreview key={index} question={question} index={index} />)}</ol> : <div className={`${card} p-6 text-sm text-[var(--muted)]`}>Aucune question prédéfinie pour ce modèle.</div>}
+            <div className={`${card} mt-6 p-5`}>
+              <h2 className="font-bold">Conseils pour utiliser ce modèle</h2>
+              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-[var(--muted)]">
+                <li>Adaptez les questions à votre public local : langue, unités et devises.</li>
+                <li>Privilégiez des questions courtes et faciles à comprendre.</li>
+                <li>Si vous souhaitez recontacter les répondants, informez-les de l’usage de leurs coordonnées.</li>
+              </ul>
+            </div>
+          </section>
+          <aside className="space-y-4 lg:sticky lg:top-24">
+            <div className={`${card} p-5`}>
+              <h2 className="font-bold">À propos du modèle</h2>
+              <dl className="mt-4 space-y-4 text-sm">
+                <div className="flex justify-between gap-3"><dt className="text-[var(--muted)]">Questions</dt><dd className="font-semibold">{questions.length}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-[var(--muted)]">Catégorie</dt><dd className="text-right font-semibold">{category}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-[var(--muted)]">Couverture</dt><dd>{imageUrl ? "Incluse" : "Aucune"}</dd></div>
+              </dl>
+              <div className="mt-5 space-y-2 border-t border-[var(--input-border)] pt-5 text-sm text-[var(--muted)]"><p>✓ Questions personnalisables</p><p>✓ Collecte en ligne et hors ligne</p></div>
+              <div className="mt-5 flex flex-col gap-2">
+                <Link to={editorUrl} className={primary}>Utiliser ce modèle</Link>
+                <button type="button" onClick={copyPreset} className={secondary}>Copier le modèle (JSON)</button>
+                {copyStatus && <p role="status" className="text-xs text-[var(--muted)]">{copyStatus}</p>}
               </div>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
-
-      {/* QUESTIONS — aperçu détaillé */}
-      <div className="grid gap-6 md:grid-cols-3">
-        <div className="md:col-span-2 space-y-4">
-          <div className="section-card p-4">
-            <h3 className="font-semibold text-lg mb-3">Aperçu des questions</h3>
-
-            {questions.length === 0 && (
-              <div className="text-sm text-slate-500">Aucune question prédéfinie pour ce modèle.</div>
-            )}
-
-            <ol className="space-y-4">
-              {questions.map((q, i) => (
-                <li key={i} className="p-4 border rounded-lg bg-white shadow-sm">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-medium text-slate-900">{i + 1}. {q.text}</div>
-                      <div className="text-xs text-slate-500 mt-1">
-                        {q.question_type}
-                        {q.choices && q.choices.length ? ` · ${q.choices.length} options` : ""}
-                      </div>
-
-                      {/* Aperçu visuel des choix */}
-                      {q.choices && q.choices.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {q.choices.slice(0, 6).map((c, ci) => (
-                            <span key={ci} className="inline-flex items-center px-2.5 py-1 rounded-full border text-xs text-slate-700 bg-slate-50">
-                              {c.text}
-                            </span>
-                          ))}
-                          {q.choices.length > 6 && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full border text-xs text-slate-500 bg-white">
-                              +{q.choices.length - 6} autres
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="text-xs text-slate-400">{q.question_type === "text" ? "Réponse libre" : q.question_type}</div>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          {/* Notes & bonnes pratiques */}
-          <div className="section-card p-4">
-            <h4 className="font-semibold mb-2">Conseils pour utiliser ce modèle</h4>
-            <ul className="list-disc list-inside text-sm text-slate-600 space-y-1">
-              <li>Personnalisez les questions pour votre public local (langue, unités, devises).</li>
-              <li>Regroupez les questions longues en sections pour améliorer le taux de complétion.</li>
-              <li>Ajoutez une question de contact si vous souhaitez recontacter des répondants.</li>
-            </ul>
-          </div>
-        </div>
-
-        {/* Carte de résumé à droite */}
-        <aside className="space-y-4">
-          <div className="section-card p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xs text-slate-500">Modèle</div>
-                <div className="font-semibold">{template.title}</div>
-              </div>
-              <div className="text-xs text-slate-400">{template.id}</div>
-            </div>
-
-            <div className="mt-3 text-sm text-slate-600">
-              <div><strong>Questions :</strong> {questions.length}</div>
-              <div className="mt-1"><strong>Catégorie :</strong> {template.category || "Général"}</div>
-              <div className="mt-2 text-xs text-slate-400">Image : {template.image ? "inclus" : "aucune"}</div>
-            </div>
-
-            <div className="mt-4 flex flex-col gap-2">
-              <Link
-                to={`/editor?template=${template.id}`}
-                className="px-3 py-2 text-sm rounded bg-white text-[var(--brand,#4f46e5)] border shadow-sm text-center"
-              >
-                Copier dans l'éditeur
-              </Link>
-              <button
-                onClick={() => {
-                  const payload = {
-                    id: template.id,
-                    title: template.title,
-                    description: template.description,
-                    questions: questions,
-                  };
-                  navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
-                  alert("Preset copié dans le presse-papier (JSON minimal).");
-                }}
-                className="px-3 py-2 text-sm rounded bg-slate-100 text-slate-700 border"
-              >
-                Copier preset (JSON)
-              </button>
-            </div>
-          </div>
-
-          {/* Aperçu rapide des premières questions */}
-          <div className="section-card p-4">
-            <h5 className="font-semibold mb-2">Aperçu rapide</h5>
-            <div className="text-sm text-slate-600 space-y-2">
-              {questions.slice(0, 4).map((q, i) => (
-                <div key={i} className="p-2 bg-white border rounded text-sm">
-                  <div className="font-medium">{q.text}</div>
-                  <div className="text-xs text-slate-400 mt-1">{q.question_type}</div>
-                </div>
-              ))}
-              {questions.length === 0 && <div className="text-xs text-slate-400">Aucune question</div>}
-            </div>
-          </div>
-        </aside>
-      </div>
-    </div>
+    </main>
   );
 }

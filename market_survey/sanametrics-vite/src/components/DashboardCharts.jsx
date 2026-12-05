@@ -83,22 +83,13 @@ export default function DashboardCharts({
 
   const chartsRef = useRef(null);
 
-  const brand =
-    (
-      typeof window !== "undefined"
-        ? getComputedStyle(document.documentElement).getPropertyValue("--brand")
-        : ""
-    )?.trim() || "#2563EB";
-
-  const colors = [
-    brand,
-    "#0EA5E9",
-    "#8B5CF6",
-    "#10B981",
-    "#F59E0B",
-    "#EC4899",
-    "#64748B",
-  ];
+  const brand = "var(--brand)";
+  const tooltipStyle = {
+    backgroundColor: "var(--card)",
+    border: "1px solid var(--input-border)",
+    borderRadius: 10,
+    color: "var(--text-default)",
+  };
 
   const surveyData = [...topSurveys]
     .map((survey) => ({
@@ -152,7 +143,7 @@ export default function DashboardCharts({
     try {
       const canvas = await html2canvas(chartsRef.current, {
         scale: 2,
-        backgroundColor: "#FFFFFF",
+        backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--bg-page").trim() || "#FFFFFF",
       });
 
       const link = document.createElement("a");
@@ -216,7 +207,7 @@ export default function DashboardCharts({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-[var(--input-border)] p-4 bg-white">
+        <div className="rounded-xl border border-[var(--input-border)] p-4 bg-[var(--card)] text-[var(--text-default)]">
           <div className="mb-4">
             <h4 className="font-semibold">
               Évolution de la collecte
@@ -228,7 +219,7 @@ export default function DashboardCharts({
           </div>
 
           {activityData.length === 0 ? (
-            <div className="h-72 flex items-center justify-center rounded-lg border border-dashed text-center text-sm text-muted px-6">
+            <div className="h-72 flex items-center justify-center rounded-lg border border-[var(--input-border)] border-dashed text-center text-sm text-muted px-6">
               Aucune collecte au cours des 30 derniers jours. Les indicateurs
               globaux restent disponibles en haut du dashboard.
             </div>
@@ -246,14 +237,14 @@ export default function DashboardCharts({
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke="rgba(100, 116, 139, 0.18)"
+                    stroke="var(--input-border)"
                   />
 
                   <XAxis
                     dataKey="label"
                     tick={{
                       fontSize: 11,
-                      fill: "#64748B",
+                      fill: "var(--muted)",
                     }}
                   />
 
@@ -261,11 +252,15 @@ export default function DashboardCharts({
                     allowDecimals={false}
                     tick={{
                       fontSize: 11,
-                      fill: "#64748B",
+                      fill: "var(--muted)",
                     }}
                   />
 
                   <Tooltip
+                    contentStyle={tooltipStyle}
+                    labelStyle={{ color: "var(--text-default)" }}
+                    itemStyle={{ color: "var(--text-default)" }}
+                    cursor={{ fill: "rgba(100,116,139,0.10)", stroke: "var(--input-border)" }}
                     formatter={(value) => [
                       `${formatNumber(value)} répondant(s)`,
                       "Collecte",
@@ -292,7 +287,7 @@ export default function DashboardCharts({
           )}
         </div>
 
-        <div className="rounded-xl border border-[var(--input-border)] p-4 bg-white">
+        <div className="rounded-xl border border-[var(--input-border)] p-4 bg-[var(--card)] text-[var(--text-default)]">
           <div className="mb-4">
             <h4 className="font-semibold">
               Enquêtes les plus actives
@@ -304,7 +299,7 @@ export default function DashboardCharts({
           </div>
 
           {surveyData.length === 0 ? (
-            <div className="h-72 flex items-center justify-center rounded-lg border border-dashed text-center text-sm text-muted px-6">
+            <div className="h-72 flex items-center justify-center rounded-lg border border-[var(--input-border)] border-dashed text-center text-sm text-muted px-6">
               Crée une enquête et commence la collecte pour afficher ce
               graphique.
             </div>
@@ -324,7 +319,7 @@ export default function DashboardCharts({
                   <CartesianGrid
                     strokeDasharray="3 3"
                     horizontal={false}
-                    stroke="rgba(100, 116, 139, 0.18)"
+                    stroke="var(--input-border)"
                   />
 
                   <XAxis
@@ -332,7 +327,7 @@ export default function DashboardCharts({
                     allowDecimals={false}
                     tick={{
                       fontSize: 11,
-                      fill: "#64748B",
+                      fill: "var(--muted)",
                     }}
                   />
 
@@ -342,7 +337,7 @@ export default function DashboardCharts({
                     width={115}
                     tick={{
                       fontSize: 11,
-                      fill: "#334155",
+                      fill: "var(--muted)",
                     }}
                     tickFormatter={(name) =>
                       name.length > 18 ? `${name.slice(0, 18)}…` : name
@@ -350,6 +345,10 @@ export default function DashboardCharts({
                   />
 
                   <Tooltip
+                    contentStyle={tooltipStyle}
+                    labelStyle={{ color: "var(--text-default)" }}
+                    itemStyle={{ color: "var(--text-default)" }}
+                    cursor={{ fill: "rgba(100,116,139,0.10)", stroke: "var(--input-border)" }}
                     formatter={(value, name) => {
                       if (name === "responses") {
                         return [
@@ -372,10 +371,10 @@ export default function DashboardCharts({
                       loadSurveyResponses(surveyId);
                     }}
                   >
-                    {surveyData.map((survey, index) => (
+                    {surveyData.map((survey) => (
                       <Cell
                         key={survey.id}
-                        fill={colors[index % colors.length]}
+                        fill={brand}
                       />
                     ))}
                   </Bar>
@@ -386,7 +385,7 @@ export default function DashboardCharts({
         </div>
       </div>
 
-      <div className="rounded-xl border border-[var(--input-border)] p-4 bg-white">
+      <div className="rounded-xl border border-[var(--input-border)] p-4 bg-[var(--card)] text-[var(--text-default)]">
         <div className="mb-4">
           <h4 className="font-semibold">
             Détail d'une enquête
@@ -405,13 +404,13 @@ export default function DashboardCharts({
         )}
 
         {!loading && !detailed && (
-          <div className="rounded-lg bg-slate-50 p-5 text-sm text-muted">
+          <div className="rounded-lg bg-[var(--bg-page)] p-5 text-sm text-muted">
             Sélectionne une enquête depuis le graphique à droite.
           </div>
         )}
 
         {!loading && detailed?.error && (
-          <div className="rounded-lg bg-red-50 p-5 text-sm text-red-700">
+          <div className="rounded-lg bg-red-50 p-5 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
             Erreur :{" "}
             {detailed.error.message || "Impossible de charger les réponses."}
           </div>
@@ -444,13 +443,13 @@ export default function DashboardCharts({
             </div>
 
             {responseRows.length === 0 ? (
-              <div className="rounded-lg bg-slate-50 p-5 text-sm text-muted">
+              <div className="rounded-lg bg-[var(--bg-page)] p-5 text-sm text-muted">
                 Cette enquête ne possède pas encore de réponse exploitable.
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-x-auto rounded-lg border border-[var(--input-border)]">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-left">
+                  <thead className="bg-[var(--bg-page)] text-left">
                     <tr>
                       <th className="p-3 font-semibold">Participant</th>
                       <th className="p-3 font-semibold">Question</th>
@@ -462,7 +461,7 @@ export default function DashboardCharts({
                     {responseRows.slice(0, 10).map((row, index) => (
                       <tr
                         key={`${row.id}-${index}`}
-                        className="border-t"
+                        className="border-t border-[var(--input-border)]"
                       >
                         <td className="p-3 align-top">
                           {row.respondent || "Anonyme"}
