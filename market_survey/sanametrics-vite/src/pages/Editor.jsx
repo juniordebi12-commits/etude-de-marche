@@ -36,6 +36,7 @@ export default function Editor() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [thankYouMessage, setThankYouMessage] = useState("");
   const [questions, setQuestions] = useState([emptyQuestion()]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -51,6 +52,7 @@ export default function Editor() {
       if (aiDraft) {
         setTitle(aiDraft.title || "");
         setDescription(aiDraft.description || "");
+        setThankYouMessage(aiDraft.thank_you_message || "");
 
         if (aiDraft.image) {
           setImagePreview(aiDraft.image);
@@ -107,6 +109,7 @@ setQuestions(
         .then((data) => {
           setTitle(data.title || "");
           setDescription(data.description || "");
+          setThankYouMessage(data.thank_you_message || "");
           setHasResponses(Boolean(data.has_responses));
 
           const loadedQuestions = (data.questions || []).map((question) => ({
@@ -146,6 +149,7 @@ setQuestions(
 
       setTitle(preset.title || "");
       setDescription(preset.description || "");
+      setThankYouMessage(preset.thank_you_message || ""); 
 
       if (preset.image) {
         setImagePreview(preset.image);
@@ -253,7 +257,8 @@ setQuestions(
   function buildPayload() {
     return {
       title: title.trim(),
-      description: description.trim(),
+description: description.trim(),
+thank_you_message: thankYouMessage.trim(),
       questions: questions.map((question, index) => {
         const questionPayload = {
           text: String(question.text || "").trim(),
@@ -655,6 +660,51 @@ if (validQuestions.length === 0) {
             ))}
           </div>
         </section>
+
+        <section className="mt-8 rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--card)] p-5 shadow-sm md:p-7">
+
+  <h2 className="text-xl font-bold text-[var(--text-default)]">
+    Message de fin de questionnaire
+  </h2>
+
+  <p className="mt-2 text-sm text-[var(--muted)]">
+    Personnalisez le message de remerciement affiché
+    aux participants après leur contribution.
+  </p>
+
+  <div className="mt-5">
+    <label
+      htmlFor="thank-you-message"
+      className="mb-2 block text-sm font-semibold text-[var(--text-default)]"
+    >
+      Message personnalisé
+      <span className="ml-1 font-normal text-[var(--muted)]">
+        (facultatif)
+      </span>
+    </label>
+
+    <textarea
+      id="thank-you-message"
+      value={thankYouMessage}
+      onChange={(event) =>
+        setThankYouMessage(event.target.value)
+      }
+      maxLength={2000}
+      rows={6}
+      placeholder="Merci sincèrement pour le temps accordé à cette enquête..."
+      className="w-full resize-y rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-[var(--text-default)] outline-none transition placeholder:text-[var(--muted)] focus:border-blue-500 focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-500/20"
+    />
+
+    <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-[var(--muted)]">
+      <span>
+        Un message standard sera affiché si ce champ reste vide.
+      </span>
+
+      <span>{thankYouMessage.length}/2000</span>
+    </div>
+  </div>
+
+</section>
 
         <div className="sticky bottom-0 z-20 mt-8 border-t border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] py-5 backdrop-blur">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

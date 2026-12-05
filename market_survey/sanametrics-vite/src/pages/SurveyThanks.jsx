@@ -261,6 +261,16 @@ export default function SurveyThanks() {
 
             </div>
 
+            {hasReceipt && survey?.thank_you_message?.trim() && (
+  <div className="mt-6 rounded-2xl border border-[var(--input-border)] bg-[var(--bg-page)] p-5 md:p-6">
+
+    <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[var(--text-default)] md:text-base">
+      {survey.thank_you_message}
+    </p>
+
+  </div>
+)}
+
             {hasReceipt && (
               <>
                 <div className="mt-6 grid gap-3 rounded-xl border border-[var(--input-border)] bg-[var(--bg-page)] p-4 text-sm sm:grid-cols-2">

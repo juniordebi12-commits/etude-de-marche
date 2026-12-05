@@ -72,6 +72,7 @@ export async function getSurveyForCollection(token, publicId) {
       public_id: data.public_id,
       title: data.title,
       description: data.description,
+       thank_you_message: data.thank_you_message ?? "",
       image: data.image,
       questions: (data.questions || []).map(q => ({
         id: q.id,
@@ -170,6 +171,7 @@ export async function createSurveyWithImage(token, payload, imageFile) {
 
   form.append("title", payload.title ?? "");
   form.append("description", payload.description ?? "");
+  form.append("thank_you_message", payload.thank_you_message ?? "");
   form.append("questions", JSON.stringify(payload.questions || []));
 
   if (imageFile) {
@@ -200,6 +202,7 @@ export async function updateSurveyWithImage(token, id, payload, imageFile) {
 
   form.append("title", payload.title ?? "");
   form.append("description", payload.description ?? "");
+  form.append("thank_you_message", payload.thank_you_message ?? "");
   form.append("questions", JSON.stringify(payload.questions || []));
 
   if (imageFile) {

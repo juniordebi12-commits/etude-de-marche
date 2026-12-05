@@ -282,6 +282,7 @@ function SurveyTakeForm({ id }) {
     survey: {
       public_id: survey.public_id,
       title: survey.title,
+      thank_you_message: survey.thank_you_message,
       questions: survey.questions,
     },
     clientUuid: saved.client_uuid,

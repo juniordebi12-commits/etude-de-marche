@@ -27,6 +27,12 @@ class Survey(models.Model):
     default="",
 )
 
+    thank_you_message = models.TextField(
+    max_length=2000,
+    blank=True,
+    default=""
+)
+
     public_id = models.UUIDField(
     default=uuid.uuid4,
     unique=True,

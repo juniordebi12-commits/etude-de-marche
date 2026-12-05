@@ -34,6 +34,10 @@ from django.http import Http404
 from functools import wraps
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from django.conf import settings
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
+from rest_framework.exceptions import AuthenticationFailed
 
 
 def get_survey_or_404(request, survey_id):
@@ -228,31 +232,52 @@ def survey_summary(request, survey_id):
 def jwt_required(view_func):
     @wraps(view_func)
     def wrapped_view(request, *args, **kwargs):
-        # Connexion Django classique : conserve le fonctionnement admin.
-        if request.user.is_authenticated:
-            return view_func(request, *args, **kwargs)
 
         try:
             authentication = JWTAuthentication()
             authenticated = authentication.authenticate(request)
 
-            if authenticated is None:
+            # Priorité à l'authentification JWT
+            if authenticated is not None:
+                request.user, request.auth = authenticated
+
+            # Session Django uniquement en développement
+            elif settings.DEBUG and request.user.is_authenticated:
+                pass
+
+            else:
                 return JsonResponse(
                     {"detail": "Authentification requise."},
                     status=401,
                 )
 
-            request.user, request.auth = authenticated
-
-            return view_func(request, *args, **kwargs)
-
-        except (InvalidToken, TokenError):
+        except (InvalidToken, TokenError, AuthenticationFailed):
             return JsonResponse(
                 {"detail": "Jeton invalide ou expiré."},
                 status=401,
             )
 
+        return view_func(request, *args, **kwargs)
+
     return wrapped_view
+
+def pilot_export_required(view_func):
+    @wraps(view_func)
+    def wrapped_view(request, *args, **kwargs):
+
+        if settings.PILOT_MODE:
+            if request.user.pk != settings.PILOT_OWNER_ID:
+                return JsonResponse(
+                    {
+                        "detail": "Export indisponible pendant le pilote."
+                    },
+                    status=403,
+                )
+
+        return view_func(request, *args, **kwargs)
+
+    return wrapped_view
+
 def get_filtered_export_data(request, survey):
     """Retourne les répondants et réponses limités à la période demandée."""
     date_from = request.GET.get("from")
@@ -291,7 +316,10 @@ def get_filtered_export_data(request, survey):
         period_label = "Toutes les données"
 
     return respondents, responses, period_label
+@never_cache
+@require_GET
 @jwt_required
+@pilot_export_required
 def export_survey_pdf(request, survey_id):
     survey = get_survey_or_404(request, survey_id)
 
@@ -808,7 +836,10 @@ def export_survey_pdf(request, survey_id):
     return response
 
 
+@never_cache
+@require_GET
 @jwt_required
+@pilot_export_required
 def export_survey_excel(request, survey_id):
     survey = get_survey_or_404(request, survey_id)
 

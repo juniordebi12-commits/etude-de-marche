@@ -39,19 +39,20 @@ class SurveySerializer(serializers.ModelSerializer):
     class Meta:
         model = Survey
         fields = [
-            "id",
-            "title",
-            "description",
-            "image",
-            "owner",
-            "interviewer_name",
-            "created_at",
-            "updated_at",
-            "public_id",
-            "status",
-            "has_responses",
-            "questions",
-        ]
+    "id",
+    "title",
+    "description",
+    "thank_you_message",
+    "image",
+    "owner",
+    "interviewer_name",
+    "created_at",
+    "updated_at",
+    "public_id",
+    "status",
+    "has_responses",
+    "questions",
+]
         read_only_fields = ["public_id", "status"]
 
     def get_has_responses(self, obj):
@@ -130,6 +131,9 @@ class SurveySerializer(serializers.ModelSerializer):
             instance.description = validated_data.get(
                 "description", instance.description
             )
+            instance.thank_you_message = validated_data.get(
+                "thank_you_message", instance.thank_you_message
+            )   
 
             # 🆕 gérer l'image : possibilité de mettre à jour ou de la laisser telle quelle
             if "image" in validated_data:
@@ -198,7 +202,14 @@ class PublicSurveySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Survey
-        fields = ["public_id", "title", "description", "image", "questions"]
+        fields = [
+            "public_id",
+            "title",
+            "description",
+            "thank_you_message",
+            "image",
+            "questions",
+        ]
         read_only_fields = fields
 
 
