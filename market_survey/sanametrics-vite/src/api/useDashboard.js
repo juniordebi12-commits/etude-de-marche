@@ -1,4 +1,3 @@
-
 // src/api/useDashboard.js
 import { apiGet, apiPost, apiPut, apiDelete, API_BASE } from "./useApi";
 
@@ -21,14 +20,11 @@ export async function listResponses(token) {
   return await apiGet("/api/responses/", token);
 }
 
-/**
- * GET responses filtered by survey id
- */
 export async function getResponsesBySurvey(token, surveyId) {
   return await apiGet(`/api/responses/?survey=${surveyId}`, token);
 }
 
-// Gestion privée : jamais de cache, même en cas de refus ou de panne.
+// Gestion privée : jamais de cache.
 export async function getSurvey(token, id) {
   return await apiGet(`/api/surveys/${id}/`, token);
 }
@@ -41,7 +37,7 @@ export async function getSurveyForCollection(token, publicId) {
     throw new Error("Lien de questionnaire invalide.");
   }
 
-  const cacheKey = `sana_public_collection_v3_${uuid}`;
+  const cacheKey = `sana_public_collection_v4_${uuid}`;
 
   if (navigator.onLine) {
     const res = await fetch(
@@ -68,22 +64,46 @@ export async function getSurveyForCollection(token, publicId) {
       throw new Error("Identifiant du questionnaire invalide.");
     }
 
+    if (
+      (data.questions || []).some(
+        (q) =>
+          q.question_type === "multiple" &&
+          (
+            !Object.prototype.hasOwnProperty.call(q, "max_choices") ||
+            (
+              q.max_choices !== null &&
+              (
+                !Number.isInteger(q.max_choices) ||
+                q.max_choices < 1
+              )
+            )
+          )
+      )
+    ) {
+      throw new Error(
+        "Configuration des choix multiples indisponible. Contactez le responsable du questionnaire."
+      );
+    }
+
     const survey = {
       public_id: data.public_id,
       title: data.title,
       description: data.description,
-       thank_you_message: data.thank_you_message ?? "",
+      thank_you_message: data.thank_you_message ?? "",
       image: data.image,
-      questions: (data.questions || []).map(q => ({
+
+      questions: (data.questions || []).map((q) => ({
         id: q.id,
         text: q.text,
         question_type: q.question_type,
+        max_choices: q.max_choices ?? null,
         order: q.order,
         required: q.required,
         visible_if: q.visible_if,
         condition: q.condition,
         conditions: q.conditions,
-        choices: (q.choices || []).map(c => ({
+
+        choices: (q.choices || []).map((c) => ({
           id: c.id,
           text: c.text,
         })),
@@ -129,7 +149,7 @@ export async function closeSurvey(token, id) {
 }
 
 /* -------------------------
-   Create / Update / Delete helpers
+   Create / Update / Delete
    ------------------------- */
 
 export async function createSurvey(token, body) {
@@ -160,72 +180,76 @@ async function handleFormError(res) {
   }
 
   const err = new Error(`HTTP ${res.status}`);
+
   err.status = res.status;
   err.payload = payload;
 
   throw err;
 }
 
-export async function createSurveyWithImage(token, payload, imageFile) {
+export async function createSurveyWithImage(
+  token,
+  payload,
+  imageFile
+) {
   const form = new FormData();
 
   form.append("title", payload.title ?? "");
   form.append("description", payload.description ?? "");
-  form.append("thank_you_message", payload.thank_you_message ?? "");
-  form.append("questions", JSON.stringify(payload.questions || []));
+
+  form.append(
+    "thank_you_message",
+    payload.thank_you_message ?? ""
+  );
+
+  form.append(
+    "questions",
+    JSON.stringify(payload.questions || [])
+  );
 
   if (imageFile) {
     form.append("image", imageFile);
   }
 
-  const headers = {};
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const res = await fetch(`${API_BASE}/api/surveys/`, {
-    method: "POST",
-    headers,
-    body: form,
-  });
-
-  if (!res.ok) {
-    await handleFormError(res);
-  }
-
-  return await res.json();
+  return await apiPost(
+    "/api/surveys/",
+    form,
+    token,
+    true
+  );
 }
 
-export async function updateSurveyWithImage(token, id, payload, imageFile) {
+export async function updateSurveyWithImage(
+  token,
+  id,
+  payload,
+  imageFile
+) {
   const form = new FormData();
 
   form.append("title", payload.title ?? "");
   form.append("description", payload.description ?? "");
-  form.append("thank_you_message", payload.thank_you_message ?? "");
-  form.append("questions", JSON.stringify(payload.questions || []));
+
+  form.append(
+    "thank_you_message",
+    payload.thank_you_message ?? ""
+  );
+
+  form.append(
+    "questions",
+    JSON.stringify(payload.questions || [])
+  );
 
   if (imageFile) {
     form.append("image", imageFile);
   }
 
-  const headers = {};
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const res = await fetch(`${API_BASE}/api/surveys/${id}/`, {
-    method: "PUT",
-    headers,
-    body: form,
-  });
-
-  if (!res.ok) {
-    await handleFormError(res);
-  }
-
-  return await res.json();
+  return await apiPut(
+    `/api/surveys/${id}/`,
+    form,
+    token,
+    true
+  );
 }
 
 /* -------------------------
@@ -241,11 +265,19 @@ export async function createResponse(token, body) {
 }
 
 export async function createResponsesBulk(token, payload) {
-  return await apiPost("/api/responses/bulk/", payload, token);
+  return await apiPost(
+    "/api/responses/bulk/",
+    payload,
+    token
+  );
 }
 
 export async function updateResponse(token, id, body) {
-  return await apiPut(`/api/responses/${id}/`, body, token);
+  return await apiPut(
+    `/api/responses/${id}/`,
+    body,
+    token
+  );
 }
 
 export async function deleteResponse(token, id) {
@@ -274,23 +306,36 @@ export async function createRespondent(token, body) {
 }
 
 export async function updateRespondent(token, id, body) {
-  return await apiPut(`/api/respondents/${id}/`, body, token);
+  return await apiPut(
+    `/api/respondents/${id}/`,
+    body,
+    token
+  );
 }
 
 export async function deleteRespondent(token, id) {
-  return await apiDelete(`/api/respondents/${id}/`, token);
+  return await apiDelete(
+    `/api/respondents/${id}/`,
+    token
+  );
 }
 
 /**
  * Fallback : supprime les réponses d'un répondant.
  */
-export async function deleteResponsesByRespondent(token, respondentId) {
+
+export async function deleteResponsesByRespondent(
+  token,
+  respondentId
+) {
   const list = await apiGet(
     `/api/responses/?respondent=${respondentId}`,
     token
   );
 
-  const items = Array.isArray(list) ? list : list.results || [];
+  const items = Array.isArray(list)
+    ? list
+    : list.results || [];
 
   for (const response of items) {
     try {
@@ -313,7 +358,11 @@ export async function deleteResponsesByRespondent(token, respondentId) {
 
 export async function fetchSurveyAnalysis(token, surveyId) {
   const survey = await getSurvey(token, surveyId);
-  const responses = await apiGet(`/api/responses/?survey=${surveyId}`, token);
+
+  const responses = await apiGet(
+    `/api/responses/?survey=${surveyId}`,
+    token
+  );
 
   const parsedResponses = Array.isArray(responses)
     ? responses
@@ -345,14 +394,20 @@ export async function fetchSurveyAnalysis(token, surveyId) {
   parsedResponses.forEach((response) => {
     let questionId = null;
 
-    if (response.question === undefined || response.question === null) {
+    if (
+      response.question === undefined ||
+      response.question === null
+    ) {
       return;
     }
 
     if (typeof response.question === "number") {
       questionId = response.question;
     } else if (typeof response.question === "object") {
-      questionId = response.question.id ?? response.question.pk ?? null;
+      questionId =
+        response.question.id ??
+        response.question.pk ??
+        null;
     }
 
     if (!questionId) {
@@ -362,8 +417,11 @@ export async function fetchSurveyAnalysis(token, surveyId) {
     if (!qmap[questionId]) {
       qmap[questionId] = {
         id: questionId,
-        text: response.question?.text ?? `Question ${questionId}`,
-        question_type: response.question?.question_type ?? "text",
+        text:
+          response.question?.text ??
+          `Question ${questionId}`,
+        question_type:
+          response.question?.question_type ?? "text",
         totalAnswers: 0,
         choiceCounts: {},
         textAnswers: [],
@@ -371,13 +429,15 @@ export async function fetchSurveyAnalysis(token, surveyId) {
     }
 
     const slot = qmap[questionId];
+
     slot.totalAnswers += 1;
 
     if (
       slot.question_type === "single" ||
       slot.question_type === "multiple"
     ) {
-      const selectedChoices = response.selected_choices || [];
+      const selectedChoices =
+        response.selected_choices || [];
 
       if (Array.isArray(selectedChoices)) {
         selectedChoices.forEach((choice) => {
@@ -386,12 +446,18 @@ export async function fetchSurveyAnalysis(token, surveyId) {
 
           if (typeof choice === "number") {
             choiceId = choice;
-          } else if (choice && typeof choice === "object") {
+          } else if (
+            choice &&
+            typeof choice === "object"
+          ) {
             choiceId = choice.id ?? null;
             choiceText = choice.text ?? null;
           }
 
-          const key = choiceId ?? choiceText ?? JSON.stringify(choice);
+          const key =
+            choiceId ??
+            choiceText ??
+            JSON.stringify(choice);
 
           if (!slot.choiceCounts[key]) {
             slot.choiceCounts[key] = {
@@ -405,18 +471,20 @@ export async function fetchSurveyAnalysis(token, surveyId) {
         });
       }
     } else if (response.answer_text) {
-      slot.textAnswers.push(String(response.answer_text));
+      slot.textAnswers.push(
+        String(response.answer_text)
+      );
     }
   });
 
   const questions = Object.values(qmap).map((question) => {
-    const choiceCounts = Object.values(question.choiceCounts || {}).map(
-      (choice) => ({
-        id: choice.id,
-        text: choice.text,
-        count: choice.count || 0,
-      })
-    );
+    const choiceCounts = Object.values(
+      question.choiceCounts || {}
+    ).map((choice) => ({
+      id: choice.id,
+      text: choice.text,
+      count: choice.count || 0,
+    }));
 
     choiceCounts.sort((a, b) => b.count - a.count);
 
@@ -434,34 +502,47 @@ export async function fetchSurveyAnalysis(token, surveyId) {
     survey,
     totalResponses: parsedResponses.length,
     questions,
-    raw: { responses: parsedResponses },
+    raw: {
+      responses: parsedResponses,
+    },
   };
 }
 
-/**
- * Dashboard principal.
- * Utilise l'API améliorée ; garde un mode dégradé si elle est indisponible.
- */
-export async function fetchDashboardSummary(token, filters = {}) {
+/* -------------------------
+   Dashboard principal
+   ------------------------- */
+
+export async function fetchDashboardSummary(
+  token,
+  filters = {}
+) {
   try {
     const params = new URLSearchParams();
 
-if (filters.from) params.set("from", filters.from);
-if (filters.to) params.set("to", filters.to);
+    if (filters.from) {
+      params.set("from", filters.from);
+    }
 
-if (filters.surveyId) {
-  params.set("survey_id", filters.surveyId);
-}
+    if (filters.to) {
+      params.set("to", filters.to);
+    }
 
-if (filters.interviewer) {
-  params.set("interviewer", filters.interviewer);
-}
+    if (filters.surveyId) {
+      params.set("survey_id", filters.surveyId);
+    }
 
-const query = params.toString() ? `?${params.toString()}` : "";
-const summary = await apiGet(
-  `/api/dashboard-summary/${query}`,
-  token
-);
+    if (filters.interviewer) {
+      params.set("interviewer", filters.interviewer);
+    }
+
+    const query = params.toString()
+      ? `?${params.toString()}`
+      : "";
+
+    const summary = await apiGet(
+      `/api/dashboard-summary/${query}`,
+      token
+    );
 
     if (
       summary &&
@@ -472,28 +553,50 @@ const summary = await apiGet(
       )
     ) {
       return {
-        totalSurveys: summary.total_surveys ?? 0,
-        totalResponses: summary.total_responses ?? 0,
-        totalRespondents: summary.total_respondents ?? 0,
-        activeSurveys: summary.active_surveys ?? 0,
-        completionRate: summary.completion_rate ?? 0,
-        interviewerStats: summary.interviewer_stats ?? [],
-        dailyActivity: summary.daily_activity ?? [],
-        surveysWithoutResponses: summary.surveys_without_responses ?? [],
-        availableSurveys: summary.available_surveys ?? [],
-        availableInterviewers: summary.available_interviewers ?? [],
+        totalSurveys:
+          summary.total_surveys ?? 0,
 
-        surveys: (summary.top_surveys || []).map((survey) => ({
-          id: survey.id,
-          title: survey.title,
-          description: survey.description ?? "",
-          responses: survey.responses ?? 0,
-          respondents: survey.respondents ?? 0,
-          questions: survey.questions ?? 0,
-          completion_rate: survey.completion_rate ?? 0,
-          created_at: survey.created_at ?? "",
-          updated_at: survey.updated_at ?? "",
-        })),
+        totalResponses:
+          summary.total_responses ?? 0,
+
+        totalRespondents:
+          summary.total_respondents ?? 0,
+
+        activeSurveys:
+          summary.active_surveys ?? 0,
+
+        completionRate:
+          summary.completion_rate ?? 0,
+
+        interviewerStats:
+          summary.interviewer_stats ?? [],
+
+        dailyActivity:
+          summary.daily_activity ?? [],
+
+        surveysWithoutResponses:
+          summary.surveys_without_responses ?? [],
+
+        availableSurveys:
+          summary.available_surveys ?? [],
+
+        availableInterviewers:
+          summary.available_interviewers ?? [],
+
+        surveys: (summary.top_surveys || []).map(
+          (survey) => ({
+            id: survey.id,
+            title: survey.title,
+            description: survey.description ?? "",
+            responses: survey.responses ?? 0,
+            respondents: survey.respondents ?? 0,
+            questions: survey.questions ?? 0,
+            completion_rate:
+              survey.completion_rate ?? 0,
+            created_at: survey.created_at ?? "",
+            updated_at: survey.updated_at ?? "",
+          })
+        ),
 
         raw: summary,
       };
@@ -504,6 +607,10 @@ const summary = await apiGet(
       e
     );
   }
+
+  /* -------------------------
+     Fallback local
+     ------------------------- */
 
   const [surveys, responses] = await Promise.all([
     listSurveys(token).catch(() => []),
@@ -530,19 +637,26 @@ const summary = await apiGet(
     if (!surveyId) {
       const question = response.question || null;
 
-      if (question && typeof question === "object") {
+      if (
+        question &&
+        typeof question === "object"
+      ) {
         if (typeof question.survey === "number") {
           surveyId = question.survey;
         } else if (question.survey?.id) {
           surveyId = question.survey.id;
         } else {
-          surveyId = question.survey_id || question.surveyId || null;
+          surveyId =
+            question.survey_id ||
+            question.surveyId ||
+            null;
         }
       }
     }
 
     if (surveyId) {
-      counts[surveyId] = (counts[surveyId] || 0) + 1;
+      counts[surveyId] =
+        (counts[surveyId] || 0) + 1;
     }
   });
 
@@ -558,32 +672,48 @@ const summary = await apiGet(
         : 0,
       completion_rate: 0,
     }))
-    .sort((a, b) => b.responses - a.responses);
+    .sort(
+      (a, b) => b.responses - a.responses
+    );
 
   return {
     totalSurveys: surveyList.length,
+
     totalResponses: responseList.length,
+
     availableSurveys: surveyList.map((survey) => ({
-  id: survey.id,
-  title: survey.title,
-})),
+      id: survey.id,
+      title: survey.title,
+    })),
+
     totalRespondents: 0,
+
     activeSurveys: surveysWithCounts.filter(
       (survey) => survey.responses > 0
     ).length,
+
     completionRate: 0,
+
     interviewerStats: [],
+
     dailyActivity: [],
+
     surveysWithoutResponses: surveysWithCounts
       .filter((survey) => survey.responses === 0)
       .slice(0, 5),
+
     surveys: surveysWithCounts,
+
     raw: {
       surveys: surveyList,
       responses: responseList,
     },
   };
 }
+
+/* -------------------------
+   Exports
+   ------------------------- */
 
 export default {
   publishSurvey,

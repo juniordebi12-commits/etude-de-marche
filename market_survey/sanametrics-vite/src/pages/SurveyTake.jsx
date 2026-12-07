@@ -184,7 +184,18 @@ function computeProgress(survey, answers) {
   };
 }
 
-function questionTypeHint(questionType) {
+function getMaxChoices(question) {
+  const limit = question?.max_choices;
+  return question?.question_type === "multiple" &&
+    Number.isInteger(limit) && limit > 0 ? limit : null;
+}
+
+function questionTypeHint(question) {
+  const questionType = question.question_type;
+  const limit = getMaxChoices(question);
+  if (limit !== null) {
+    return `Choix multiples · ${limit} réponse${limit > 1 ? "s" : ""} maximum`;
+  }
   const hints = {
     text: "Réponse libre",
     number: "Réponse numérique",
@@ -397,7 +408,11 @@ function SurveyTakeForm({ id }) {
   function handleToggleMultiple(questionId, choice) {
     const values = Array.isArray(answers[questionId]) ? answers[questionId] : [];
     const key = String(choice);
-    handleChangeAnswer(questionId, values.some(v => String(v) === key)
+    const selected = values.some(v => String(v) === key);
+    const question = survey?.questions?.find(q => q.id === questionId);
+    const limit = getMaxChoices(question);
+    if (!selected && limit !== null && values.length >= limit) return;
+    handleChangeAnswer(questionId, selected
       ? values.filter(v => String(v) !== key) : [...values, key]);
   }
 
@@ -420,6 +435,15 @@ function SurveyTakeForm({ id }) {
   async function handleSubmit(event) {
     event.preventDefault();
     if (!survey || submitLock.current) return;
+    for (const question of survey.questions || []) {
+      if (!isQuestionVisible(question, answers)) continue;
+      const limit = getMaxChoices(question);
+      const values = answers[question.id];
+      if (limit !== null && Array.isArray(values) && values.length > limit) {
+        setError(`« ${question.text} » : ${limit} réponse(s) maximum.`);
+        return;
+      }
+    }
     const payload = buildInterviewPayload("pending");
     if (!payload?.answers.length) {
       setError("Renseignez au moins une réponse visible.");
@@ -602,7 +626,7 @@ function SurveyTakeForm({ id }) {
                     {question.text}
                   </h2>
                   <p className="mt-1 text-sm text-[var(--muted)]">
-                    {questionTypeHint(question.question_type)}
+                    {questionTypeHint(question)}
                   </p>
                 </div>
               </div>
@@ -670,6 +694,11 @@ function SurveyTakeForm({ id }) {
 
               {question.question_type === "multiple" && (
                 <div className="grid gap-3">
+                  {getMaxChoices(question) !== null && (
+                    <p role="status" className="text-sm font-medium text-[var(--muted)]">
+                      {(answers[question.id] || []).length} / {getMaxChoices(question)} réponses sélectionnées
+                    </p>
+                  )}
                   {(question.choices || []).map((choice) => {
                     const choiceKey = choice.id ?? choice.text;
                     const selected =
@@ -677,11 +706,14 @@ function SurveyTakeForm({ id }) {
                       answers[question.id].some(
                         (value) => String(value) === String(choiceKey)
                       );
+                    const limit = getMaxChoices(question);
+                    const disabled = !selected && limit !== null &&
+                      (answers[question.id] || []).length >= limit;
 
                     return (
                       <label
                         key={choiceKey}
-                        className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition ${
+                        className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${
                           selected
                             ? "border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-100"
                             : "border-[var(--input-border)] bg-[var(--card)] text-[var(--text-default)] hover:border-blue-400/60 hover:bg-[var(--bg-page)]"
@@ -689,6 +721,7 @@ function SurveyTakeForm({ id }) {
                       >
                         <input
                           type="checkbox"
+                          disabled={disabled}
                           checked={selected}
                           onChange={() =>
                             handleToggleMultiple(question.id, choiceKey)

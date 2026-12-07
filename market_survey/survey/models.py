@@ -73,7 +73,11 @@ class Question(models.Model):
         ('multiple', 'Choix multiple'),
         ('number', 'Réponse numérique'),
     )
-
+    max_choices = models.PositiveIntegerField(
+    null=True,
+    blank=True,
+    default=None,
+)
     question_type = models.CharField(max_length=10, choices=QUESTION_TYPES, default='text')
     order = models.PositiveBigIntegerField(default=0)
 

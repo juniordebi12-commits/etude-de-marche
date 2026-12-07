@@ -164,7 +164,7 @@ export function isTokenExpired(
 // Renouvellement unique du JWT
 // ==============================
 
-export async function refreshAccessToken() {
+async function refreshAccessTokenInternal() {
   const version = sessionVersion;
   const refresh = getRefreshToken();
 
@@ -251,6 +251,51 @@ export async function refreshAccessToken() {
   refreshPromise = operation;
 
   return operation.promise;
+}
+
+export async function refreshAccessToken() {
+  const initialAccess = getAccessToken();
+  const initialRefresh = getRefreshToken();
+
+  const renew = async () => {
+    const currentAccess = getAccessToken();
+    const currentRefresh = getRefreshToken();
+
+    if (!currentRefresh) {
+      return null;
+    }
+
+    if (currentRefresh !== initialRefresh) {
+      if (
+        currentAccess &&
+        currentAccess !== initialAccess &&
+        !isTokenExpired(currentAccess)
+      ) {
+        return currentAccess;
+      }
+
+      return null;
+    }
+
+    if (
+      currentAccess &&
+      currentAccess !== initialAccess &&
+      !isTokenExpired(currentAccess)
+    ) {
+      return currentAccess;
+    }
+
+    return refreshAccessTokenInternal();
+  };
+
+  if (navigator.locks?.request) {
+    return navigator.locks.request(
+      "sanametric-auth-refresh",
+      renew
+    );
+  }
+
+  return renew();
 }
 
 

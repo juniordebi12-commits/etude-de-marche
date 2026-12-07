@@ -92,6 +92,11 @@ function createApiError(response, payload) {
     }
   }
 
+  if (payload?.code === "token_not_valid") {
+  message =
+    "Votre session a expiré. Veuillez vous reconnecter.";
+}
+
   const error = new Error(message);
 
   error.status = response.status;
@@ -122,11 +127,6 @@ async function request(
 
   if (!isPublicAuth) {
     access = await getValidAccessToken();
-
-    // Compatibilité avec les appels existants.
-    if (!access && !getRefreshToken()) {
-      access = token;
-    }
   }
 
   const headers = {};
@@ -214,11 +214,17 @@ export function apiPost(
   });
 }
 
-export function apiPut(path, body, token = null) {
+export function apiPut(
+  path,
+  body,
+  token = null,
+  raw = false
+) {
   return request(path, {
     method: "PUT",
     token,
     body,
+    raw,
   });
 }
 

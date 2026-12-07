@@ -18,11 +18,48 @@ class ChoiceSerializer(serializers.ModelSerializer):
 
 class QuestionSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
-    choices = ChoiceSerializer(many=True, required=False)
+
+    choices = ChoiceSerializer(
+        many=True,
+        required=False
+    )
+
+    max_choices = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        default=None,
+    )
 
     class Meta:
         model = Question
-        fields = ["id", "text", "question_type", "order", "choices"]
+        fields = [
+            "id",
+            "text",
+            "question_type",
+            "order",
+            "choices",
+            "max_choices",
+        ]
+
+    def validate(self, attrs):
+        qtype = attrs.get("question_type", "text")
+        choices = attrs.get("choices", [])
+        limit = attrs.get("max_choices")
+
+        if qtype != "multiple":
+            attrs["max_choices"] = None
+            return attrs
+
+        if limit is not None and limit > len(choices):
+            raise serializers.ValidationError({
+                "max_choices": (
+                    "La limite ne peut pas dépasser "
+                    "le nombre de choix disponibles."
+                )
+            })
+
+        return attrs
 
 
 class SurveySerializer(serializers.ModelSerializer):
@@ -114,6 +151,7 @@ class SurveySerializer(serializers.ModelSerializer):
                     order=qd.get("order", i),
                     text=qd.get("text", ""),
                     question_type=qd.get("question_type", "text"),
+                    max_choices=qd.get("max_choices"),
                 )
                 for cd in choices:
                     self._create_or_update_choice(question, cd)
@@ -159,6 +197,7 @@ class SurveySerializer(serializers.ModelSerializer):
                                 "question_type", qobj.question_type
                             )
                             qobj.order = qd.get("order", i)
+                            qobj.max_choices = qd.get("max_choices")        
                             qobj.save()
 
                             # on remplace les choix par ceux fournis
@@ -171,6 +210,7 @@ class SurveySerializer(serializers.ModelSerializer):
                                 order=qd.get("order", i),
                                 text=qd.get("text", ""),
                                 question_type=qd.get("question_type", "text"),
+                                max_choices=qd.get("max_choices"),
                             )
                             for cd in choices:
                                 self._create_or_update_choice(qobj, cd)
@@ -180,6 +220,7 @@ class SurveySerializer(serializers.ModelSerializer):
                             order=qd.get("order", i),
                             text=qd.get("text", ""),
                             question_type=qd.get("question_type", "text"),
+                            max_choices=qd.get("max_choices"),
                         )
                         for cd in choices:
                             self._create_or_update_choice(qobj, cd)
@@ -353,7 +394,23 @@ class RespondentSyncSerializer(serializers.Serializer):
                 valid = len(selected) == 1
 
             elif qtype == "multiple":
-                valid = len(selected) >= 1
+                valid = (
+                    len(selected) >= 1
+                    and (
+                        question.max_choices is None
+                        or len(selected) <= question.max_choices
+                    )
+                )
+                if question.max_choices is not None and len(selected) > question.max_choices:
+                    errors.append({
+                        "index": index,
+                        "question_id": qid,
+                        "detail": (
+                            f"Nombre de choix sélectionnés ({len(selected)}) "
+                            f"dépasse la limite autorisée ({question.max_choices})."
+                        ),
+                    })
+                    continue    
 
             elif qtype == "number":
                 try:

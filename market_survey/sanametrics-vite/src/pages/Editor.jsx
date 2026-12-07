@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useLayoutEffect } from "react";
 import { useAuth } from "../api/useAuth";
 import {
   createSurvey,
@@ -16,7 +16,7 @@ import {
 import { getTemplate } from "../data/templatesStore";
 
 function emptyQuestion() {
-  return { text: "", question_type: "text", choices: [] };
+  return { localKey: crypto.randomUUID(), text: "", question_type: "text", choices: [], max_choices: null };
 }
 
 const QUESTION_TYPES = [
@@ -26,157 +26,111 @@ const QUESTION_TYPES = [
   { value: "number", label: "Réponse numérique" },
 ];
 
+function draftOperation(key, mode, value) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("sanametric-editor", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("drafts");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("drafts", mode === "get" ? "readonly" : "readwrite");
+      const store = tx.objectStore("drafts");
+      const op = mode === "get" ? store.get(key) : mode === "delete" ? store.delete(key) : store.put(value, key);
+      tx.oncomplete = () => { db.close(); resolve(op.result); };
+      tx.onabort = tx.onerror = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
 export default function Editor() {
+  const { user, loading } = useAuth();
+  const [params] = useSearchParams();
+  if (loading || !user?.id) return null;
+  const key = `${user.id}:${params.get("edit") ? `edit:${params.get("edit")}` : `new:${params.get("template") || "manual"}`}`;
+  return <EditorForm key={key} draftKey={key} />;
+}
+
+function EditorForm({ draftKey }) {
   const { access } = useAuth();
+  const accessRef = useRef(access);
+  accessRef.current = access;
   const [searchParams] = useSearchParams();
   const nav = useNavigate();
-
   const editId = searchParams.get("edit");
   const templateKey = searchParams.get("template");
-
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [thankYouMessage, setThankYouMessage] = useState("");
   const [questions, setQuestions] = useState([emptyQuestion()]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [hasResponses, setHasResponses] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [draftStatus, setDraftStatus] = useState("");
+  const queue = useRef(Promise.resolve());
+  const saving = useRef(false);
+  const saved = useRef(false);
+  const imageUrl = useRef(null);
+  const [baseImage, setBaseImage] = useState("");
 
   useEffect(() => {
-    if (!editId && !templateKey) {
-      const aiDraft = loadAIPreviewFromSession();
-
-      if (aiDraft) {
-        setTitle(aiDraft.title || "");
-        setDescription(aiDraft.description || "");
-        setThankYouMessage(aiDraft.thank_you_message || "");
-
-        if (aiDraft.image) {
-          setImagePreview(aiDraft.image);
-        }
-
-        if (Array.isArray(aiDraft.questions) && aiDraft.questions.length > 0) {
-          const now = Date.now();
-setQuestions(
-  aiDraft.questions.map((question, index) => {
-    const rawType = question.question_type || question.type || "text";
-
-    const questionType =
-      rawType === "single" ||
-      rawType === "multiple" ||
-      rawType === "number"
-        ? rawType
-        : "text";
-
-    const sourceChoices =
-      question.choices || question.options || question.answers || [];
-
-    return {
-      id: now + index,
-      text:
-        question.text ||
-        question.label ||
-        question.question ||
-        question.title ||
-        "",
-      question_type: questionType,
-      choices: sourceChoices.map((choice, choiceIndex) => ({
-        id: now + index * 100 + choiceIndex,
-        text:
-          typeof choice === "string"
-            ? choice
-            : choice.text || choice.label || choice.value || "",
-      })),
-    };
-  })
-);
-        } else {
-          setQuestions([emptyQuestion()]);
-        }
-
-        clearAIPreview();
-        return;
-      }
+    let cancelled = false;
+    async function initialize() {
+      try {
+        const draft = await draftOperation(draftKey, "get");
+        const source = editId ? await getSurvey(accessRef.current, editId) : (templateKey ? PRESETS[templateKey] || getTemplate(templateKey) : loadAIPreviewFromSession());
+        if (cancelled) return;
+        const locked = Boolean(editId && (source.has_responses || source.status !== "draft"));
+        setHasResponses(locked);
+        const data = draft || source || {};
+        setTitle(data.title || "");
+        setDescription(data.description || "");
+        setThankYouMessage(data.thank_you_message || "");
+        const qs = (locked ? source.questions : data.questions) || [];
+        setQuestions(qs.length ? qs.map(q => ({
+          ...q, id: editId ? q.id : undefined, localKey: q.localKey || crypto.randomUUID(),
+          text: q.text || q.label || q.question || q.title || "",
+          question_type: q.question_type || q.type || "text", max_choices: q.max_choices ?? null,
+          choices: (q.choices || q.options || q.answers || []).map(c => typeof c === "string" ? {text:c} : {...c, id: editId ? c.id : undefined, text:c.text || c.label || c.value || ""})
+        })) : [emptyQuestion()]);
+        setBaseImage(data.baseImage || data.image || "");
+        setImageFile(data.imageFile || null);
+        setDraftStatus(draft ? "Brouillon récupéré" : "");
+        setReady(true);
+      } catch (e) {
+        if (!cancelled) setError("Impossible de charger le questionnaire ou son brouillon. Réessayez après actualisation.");
+      } finally { if (!cancelled) setLoading(false); }
     }
+    initialize();
+    return () => { cancelled = true; };
+  }, [draftKey, editId, templateKey]);
 
-    if (editId) {
-      setLoading(true);
+  useEffect(() => {
+    const url = imageFile ? URL.createObjectURL(imageFile) : null;
+    imageUrl.current = url;
+    setImagePreview(url || baseImage);
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [imageFile, baseImage]);
 
-      getSurvey(access, editId)
-        .then((data) => {
-          setTitle(data.title || "");
-          setDescription(data.description || "");
-          setThankYouMessage(data.thank_you_message || "");
-          setHasResponses(Boolean(data.has_responses));
+  useLayoutEffect(() => {
+    if (!ready || saved.current) return;
+    const snapshot = { title, description, thank_you_message: thankYouMessage, questions, imageFile, baseImage };
+    let active = true;
+    setDraftStatus("Sauvegarde locale en cours…");
+    queue.current = queue.current.catch(() => {}).then(() => draftOperation(draftKey, "put", snapshot));
+    queue.current.then(() => { if (active) setDraftStatus("Brouillon sauvegardé sur cet appareil"); }, () => { if (active) setDraftStatus("Échec de sauvegarde locale — ne fermez pas la page"); });
+    return () => { active = false; };
+  }, [ready, draftKey, title, description, thankYouMessage, questions, imageFile, baseImage]);
 
-          const loadedQuestions = (data.questions || []).map((question) => ({
-            id: question.id,
-            text: question.text || "",
-            question_type: question.question_type || "text",
-            choices: (question.choices || []).map((choice) => ({
-              id: choice.id,
-              text: choice.text || "",
-            })),
-          }));
-
-          setQuestions(
-            loadedQuestions.length ? loadedQuestions : [emptyQuestion()]
-          );
-
-          if (data.image) {
-            setImagePreview(data.image);
-          }
-
-          setLoading(false);
-        })
-        .catch(() => {
-          setError("Impossible de charger l’enquête.");
-          setLoading(false);
-        });
-
-      return;
-    }
-
-    if (templateKey) {
-      const preset = PRESETS[templateKey] || getTemplate(templateKey);
-      if (!preset) {
-        setQuestions([emptyQuestion()]);
-        return;
-      }
-
-      setTitle(preset.title || "");
-      setDescription(preset.description || "");
-      setThankYouMessage(preset.thank_you_message || ""); 
-
-      if (preset.image) {
-        setImagePreview(preset.image);
-      }
-
-      if (Array.isArray(preset.questions) && preset.questions.length > 0) {
-        const now = Date.now();
-
-        setQuestions(
-          preset.questions.map((question, index) => ({
-            id: now + index,
-            text: question.text || "",
-            question_type: question.question_type || "text",
-            choices: (question.choices || []).map((choice, choiceIndex) => ({
-              id: now + index * 100 + choiceIndex,
-              text: choice.text || "",
-            })),
-          }))
-        );
-      } else {
-        setQuestions([emptyQuestion()]);
-      }
-    }
-  }, [editId, templateKey, access]);
-
-  function addQuestion() {
-    setQuestions((previous) => [...previous, emptyQuestion()]);
+  function addQuestion(afterIndex) {
+    if (hasResponses || loading) return;
+    setQuestions(previous => {
+      const next = [...previous];
+      next.splice(Number.isInteger(afterIndex) ? afterIndex + 1 : next.length, 0, emptyQuestion());
+      return next;
+    });
   }
 
   function removeQuestion(index) {
@@ -236,6 +190,7 @@ setQuestions(
       clone[questionIndex] = {
         ...question,
         choices: choices.filter((_, index) => index !== choiceIndex),
+        max_choices: question.max_choices == null ? null : Math.min(question.max_choices, choices.length - 1) || null,
       };
 
       return clone;
@@ -251,7 +206,7 @@ setQuestions(
     }
 
     setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    
   }
 
   function buildPayload() {
@@ -264,6 +219,7 @@ thank_you_message: thankYouMessage.trim(),
           text: String(question.text || "").trim(),
           question_type: question.question_type || "text",
           order: index,
+          max_choices: question.question_type === "multiple" ? question.max_choices ?? null : null,
         };
 
         if (editId && question.id) {
@@ -288,6 +244,7 @@ thank_you_message: thankYouMessage.trim(),
   }
 
   async function handleSave() {
+    if (!ready || saving.current) return;
     setError(null);
 
     if (!title.trim()) {
@@ -305,10 +262,20 @@ if (validQuestions.length === 0) {
   return;
 }
 
+    if (!hasResponses) {
+      for (const [i, q] of questions.entries()) {
+        if (!q.text.trim()) { setError(`Renseignez la question ${i+1}.`); return; }
+        if (isChoiceQuestion(q) && (!q.choices.length || q.choices.some(c => !c.text.trim()))) { setError(`Complétez les choix de la question ${i+1}.`); return; }
+        if (q.question_type === "multiple" && q.max_choices != null && (!Number.isInteger(q.max_choices) || q.max_choices < 1 || q.max_choices > q.choices.length)) { setError(`Limite invalide pour la question ${i+1}.`); return; }
+      }
+    }
+    saving.current = true;
     try {
       setLoading(true);
 
+      await queue.current;
       const payload = buildPayload();
+      if (hasResponses) delete payload.questions;
 
       if (imageFile) {
         if (editId) {
@@ -322,27 +289,17 @@ if (validQuestions.length === 0) {
         await createSurvey(access, payload);
       }
 
+      saved.current = true;
+      try { await draftOperation(draftKey, "delete"); } catch { setDraftStatus("Enquête enregistrée, mais brouillon local non supprimé."); }
+      if (!editId && !templateKey) clearAIPreview();
       nav("/surveys");
     } catch (saveError) {
       console.error("Erreur sauvegarde :", saveError);
 
-      let message = "Impossible d’enregistrer l’enquête.";
-
-      if (saveError?.payload) {
-        try {
-          message =
-            typeof saveError.payload === "string"
-              ? saveError.payload
-              : JSON.stringify(saveError.payload);
-        } catch {
-          message = "Une erreur serveur est survenue.";
-        }
-      } else if (saveError?.message) {
-        message = saveError.message;
-      }
-
+      const message = saveError?.message || "Impossible d’enregistrer l’enquête.";
       setError(message);
     } finally {
+      saving.current = false;
       setLoading(false);
     }
   }
@@ -408,14 +365,16 @@ if (validQuestions.length === 0) {
           </div>
         )}
 
+        <p role="status" className="mb-4 text-sm text-[var(--muted)]">{draftStatus}</p>
         {hasResponses && (
           <div className="mb-6 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm leading-6 text-amber-800 dark:text-amber-200">
-            <strong>Questions verrouillées.</strong> Cette enquête possède déjà
+            <strong>Questions verrouillées.</strong> Cette enquête est publiée, clôturée ou possède déjà
             des réponses : les questions ne peuvent plus être modifiées afin de
             préserver les statistiques.
           </div>
         )}
 
+        <fieldset disabled={!ready || loading} className="min-w-0">
         <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--card)] p-5 shadow-sm md:p-7">
           <div className="mb-6 flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-5">
             <div>
@@ -509,7 +468,7 @@ if (validQuestions.length === 0) {
           <div className="space-y-5">
             {questions.map((question, questionIndex) => (
               <article
-                key={question.id ?? questionIndex}
+                key={question.localKey ?? question.id ?? questionIndex}
                 className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--card)] p-5 shadow-sm md:p-6"
               >
                 <div className="mb-5 flex flex-col gap-3 border-b border-slate-200 dark:border-slate-700 pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -572,6 +531,7 @@ if (validQuestions.length === 0) {
                         !hasResponses &&
                         updateQuestion(questionIndex, {
                           question_type: event.target.value,
+                           max_choices: null,
                         })
                       }
                       className={`w-full rounded-xl border px-4 py-3 outline-none transition ${
@@ -588,6 +548,19 @@ if (validQuestions.length === 0) {
                     </select>
                   </div>
 
+                  {question.question_type === "multiple" && (
+                    <div className="rounded-xl border border-[var(--input-border)] p-3 text-sm text-[var(--text-default)]">
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" disabled={hasResponses || !question.choices.length} checked={question.max_choices != null} onChange={e => updateQuestion(questionIndex, {max_choices: e.target.checked ? 1 : null})} />
+                        Limiter le nombre de réponses
+                      </label>
+                      {question.max_choices != null && <label className="mt-3 block">Nombre maximum de réponses
+                        <select disabled={hasResponses} className="ml-3 rounded border border-[var(--input-border)] bg-[var(--input-bg)] p-2" value={question.max_choices} onChange={e => updateQuestion(questionIndex, {max_choices: Number(e.target.value)})}>
+                          {Array.from({length: question.choices.length}, (_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}
+                        </select>
+                      </label>}
+                    </div>
+                  )}
                   {isChoiceQuestion(question) && (
                     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] p-4">
                       <div className="mb-3 flex items-center justify-between">
@@ -656,6 +629,7 @@ if (validQuestions.length === 0) {
                     </div>
                   )}
                 </div>
+                {!hasResponses && <button type="button" disabled={loading} onClick={() => addQuestion(questionIndex)} className="mt-5 w-full rounded-xl border border-dashed border-blue-400 py-3 text-sm font-semibold text-blue-600 dark:text-blue-300">+ Ajouter une question ici</button>}
               </article>
             ))}
           </div>
@@ -706,12 +680,13 @@ if (validQuestions.length === 0) {
 
 </section>
 
+        </fieldset>
         <div className="sticky bottom-0 z-20 mt-8 border-t border-slate-200 dark:border-slate-700 bg-[var(--bg-page)] py-5 backdrop-blur">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-[var(--muted)]">
               {hasResponses
-                ? "Les questions sont verrouillées car des réponses existent déjà."
-                : "Vous pourrez modifier l’enquête plus tard, tant qu’elle ne contient pas de réponse."}
+                ? "Les questions sont verrouillées."
+                : "Vous pourrez modifier l’enquête plus tard, tant qu’elle reste en brouillon."}
             </p>
 
             <div className="flex gap-3">
