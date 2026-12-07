@@ -1,2 +1,32 @@
-
+# Variables confidentielles
 .env
+.env.*
+!.env.example
+
+# Python
+env/
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Node.js et React
+node_modules/
+dist/
+
+# Django
+staticfiles/
+media/
+*.sqlite3
+
+# Sauvegardes
+*.backup
+*.dump
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
